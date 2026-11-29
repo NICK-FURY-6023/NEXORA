@@ -23,6 +23,168 @@ use nexora_protocol::nexora::{
 // Filter chain
 // ---------------------------------------------------------------------------
 
+/// A reusable, stateful DSP filter chain.
+///
+/// Biquad state is retained between calls to [`process`](Self::process), so a
+/// stream split into arbitrary buffer sizes is filtered exactly like one
+/// contiguous buffer.
+#[derive(Debug, Clone)]
+pub struct FilterChain {
+    sample_rate: u32,
+    channels: usize,
+    filters: NexoraFilters,
+    /// One stateful biquad per equalizer band and channel.
+    equalizer: Vec<Vec<Biquad>>,
+}
+
+impl FilterChain {
+    /// Creates an initialized filter chain.
+    pub fn new(sample_rate: u32, channels: usize, filters: NexoraFilters) -> NexoraResult<Self> {
+        let mut chain = Self {
+            sample_rate: 0,
+            channels: 0,
+            filters: NexoraFilters::default(),
+            equalizer: Vec::new(),
+        };
+        chain.init(sample_rate, channels, filters)?;
+        Ok(chain)
+    }
+
+    /// Initializes the chain and clears all retained DSP state.
+    pub fn init(
+        &mut self,
+        sample_rate: u32,
+        channels: usize,
+        filters: NexoraFilters,
+    ) -> NexoraResult<()> {
+        validate_filter_parameters(sample_rate, channels, &filters)?;
+        self.sample_rate = sample_rate;
+        self.channels = channels;
+        self.equalizer = filters
+            .equalizer
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|band| (0..channels).map(|_| eq_band(sample_rate, band)).collect())
+            .collect();
+        self.filters = filters;
+        Ok(())
+    }
+
+    /// Replaces the filter parameters and resets state affected by them.
+    pub fn set_parameters(&mut self, filters: NexoraFilters) -> NexoraResult<()> {
+        self.init(self.sample_rate, self.channels, filters)
+    }
+
+    /// Filters interleaved PCM in place while retaining state between calls.
+    pub fn process(&mut self, samples: &mut [f32]) -> NexoraResult<()> {
+        if let Some(volume) = self.filters.volume {
+            apply_volume(samples, volume);
+        }
+        if !self.equalizer.is_empty() {
+            apply_equalizer_stateful(samples, self.channels, &mut self.equalizer);
+        }
+        if let Some(karaoke) = &self.filters.karaoke {
+            apply_karaoke(samples, self.channels, self.sample_rate, karaoke);
+        }
+        if let Some(timescale) = &self.filters.timescale {
+            apply_timescale(samples, self.channels, self.sample_rate, timescale)?;
+        }
+        if let Some(tremolo) = &self.filters.tremolo {
+            apply_tremolo(samples, self.sample_rate, tremolo);
+        }
+        if let Some(vibrato) = &self.filters.vibrato {
+            apply_vibrato(samples, self.sample_rate, vibrato);
+        }
+        if let Some(distortion) = &self.filters.distortion {
+            apply_distortion(samples, distortion);
+        }
+        if let Some(rotation) = &self.filters.rotation {
+            apply_rotation(samples, self.channels, rotation);
+        }
+        if let Some(channel_mix) = &self.filters.channel_mix {
+            apply_channel_mix(samples, self.channels, channel_mix);
+        }
+        if let Some(low_pass) = &self.filters.low_pass {
+            apply_low_pass(samples, self.sample_rate, low_pass);
+        }
+        if let Some(high_pass) = &self.filters.highpass {
+            apply_high_pass(samples, self.sample_rate, high_pass);
+        }
+        if let Some(compressor) = &self.filters.compressor {
+            apply_compressor(samples, self.sample_rate, compressor);
+        }
+        if let Some(echo) = &self.filters.echo {
+            apply_echo(samples, self.sample_rate, echo);
+        }
+        if let Some(phaser) = &self.filters.phaser {
+            apply_phaser(samples, self.sample_rate, phaser);
+        }
+        Ok(())
+    }
+
+    /// Clears retained DSP state without changing the parameters.
+    pub fn reset(&mut self) -> NexoraResult<()> {
+        let filters = self.filters.clone();
+        self.init(self.sample_rate, self.channels, filters)
+    }
+}
+
+fn validate_filter_parameters(
+    sample_rate: u32,
+    channels: usize,
+    filters: &NexoraFilters,
+) -> NexoraResult<()> {
+    if sample_rate == 0 {
+        return Err(NexoraError::audio("sample rate must be greater than zero"));
+    }
+    if channels == 0 {
+        return Err(NexoraError::audio("channels must be greater than zero"));
+    }
+    if let Some(gain) = filters.volume
+        && !gain.is_finite()
+    {
+        return Err(NexoraError::audio("volume must be finite"));
+    }
+    let nyquist = sample_rate as f32 / 2.0;
+    if let Some(bands) = &filters.equalizer {
+        for band in bands {
+            let frequency = band.band as f32;
+            if !frequency.is_finite() || frequency <= 0.0 || frequency >= nyquist {
+                return Err(NexoraError::audio(
+                    "equalizer frequency must be finite and below the Nyquist frequency",
+                ));
+            }
+            if !band.gain.is_finite() {
+                return Err(NexoraError::audio("equalizer gain must be finite"));
+            }
+        }
+    }
+    if let Some(filter) = &filters.low_pass
+        && (!filter.smoothing.is_finite() || filter.smoothing < 0.0 || filter.smoothing > 1.0)
+    {
+        return Err(NexoraError::audio("low-pass smoothing must be finite"));
+    }
+    if let Some(filter) = &filters.highpass
+        && (!filter.smoothing.is_finite() || filter.smoothing < 0.0 || filter.smoothing > 1.0)
+    {
+        return Err(NexoraError::audio("high-pass smoothing must be finite"));
+    }
+    if let Some(filter) = &filters.phaser
+        && (!filter.min_frequency.is_finite()
+            || !filter.max_frequency.is_finite()
+            || filter.min_frequency <= 0.0
+            || filter.max_frequency <= 0.0
+            || filter.min_frequency >= nyquist
+            || filter.max_frequency >= nyquist)
+    {
+        return Err(NexoraError::audio(
+            "phaser frequencies must be finite and below Nyquist",
+        ));
+    }
+    Ok(())
+}
+
 /// Apply the full Nexora nexora filter chain to interleaved f32 PCM, in place.
 ///
 /// Filters are applied in the reference's declaration order: volume, equalizer,
@@ -35,49 +197,7 @@ pub fn apply_filters(
     sample_rate: u32,
     filters: &NexoraFilters,
 ) -> NexoraResult<()> {
-    if let Some(volume) = filters.volume {
-        apply_volume(samples, volume);
-    }
-    if let Some(equalizer) = &filters.equalizer {
-        apply_equalizer(samples, channels, sample_rate, equalizer);
-    }
-    if let Some(karaoke) = &filters.karaoke {
-        apply_karaoke(samples, channels, sample_rate, karaoke);
-    }
-    if let Some(timescale) = &filters.timescale {
-        apply_timescale(samples, channels, sample_rate, timescale)?;
-    }
-    if let Some(tremolo) = &filters.tremolo {
-        apply_tremolo(samples, sample_rate, tremolo);
-    }
-    if let Some(vibrato) = &filters.vibrato {
-        apply_vibrato(samples, sample_rate, vibrato);
-    }
-    if let Some(distortion) = &filters.distortion {
-        apply_distortion(samples, distortion);
-    }
-    if let Some(rotation) = &filters.rotation {
-        apply_rotation(samples, channels, rotation);
-    }
-    if let Some(channel_mix) = &filters.channel_mix {
-        apply_channel_mix(samples, channels, channel_mix);
-    }
-    if let Some(low_pass) = &filters.low_pass {
-        apply_low_pass(samples, sample_rate, low_pass);
-    }
-    if let Some(high_pass) = &filters.highpass {
-        apply_high_pass(samples, sample_rate, high_pass);
-    }
-    if let Some(compressor) = &filters.compressor {
-        apply_compressor(samples, sample_rate, compressor);
-    }
-    if let Some(echo) = &filters.echo {
-        apply_echo(samples, sample_rate, echo);
-    }
-    if let Some(phaser) = &filters.phaser {
-        apply_phaser(samples, sample_rate, phaser);
-    }
-    Ok(())
+    FilterChain::new(sample_rate, channels, filters.clone())?.process(samples)
 }
 
 // ---------------------------------------------------------------------------
@@ -147,21 +267,15 @@ fn eq_band(sample_rate: u32, band: &NexoraEqualizerBand) -> Biquad {
     Biquad::peaking(sample_rate, gain_db, center_freq, q)
 }
 
-fn apply_equalizer(
-    samples: &mut [f32],
-    channels: usize,
-    sample_rate: u32,
-    bands: &[NexoraEqualizerBand],
-) {
-    let mut filters: Vec<Biquad> = bands.iter().map(|b| eq_band(sample_rate, b)).collect();
+fn apply_equalizer_stateful(samples: &mut [f32], channels: usize, bands: &mut [Vec<Biquad>]) {
     for frame in 0..samples.len() / channels {
         for channel in 0..channels {
-            let idx = frame * channels + channel;
-            let mut band_sum = 0.0;
-            for filt in filters.iter_mut() {
-                band_sum += filt.process(samples[idx]);
+            let index = frame * channels + channel;
+            let mut sample = samples[index];
+            for band in bands.iter_mut() {
+                sample = band[channel].process(sample);
             }
-            samples[idx] = (samples[idx] + band_sum).clamp(-1.0, 1.0);
+            samples[index] = sample.clamp(-1.0, 1.0);
         }
     }
 }

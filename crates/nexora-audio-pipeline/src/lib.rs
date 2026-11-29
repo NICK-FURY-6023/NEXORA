@@ -11,8 +11,22 @@ use nexora_protocol::nexora::NexoraFilters;
 use rubato::{Fft, FixedSync, Resampler};
 use tokio::sync::mpsc;
 
+pub mod clock;
 pub mod filters;
+pub mod packet_pipeline;
+pub mod resampler;
 pub mod voice;
+
+pub use clock::{AudioClock, ClockTick};
+pub use filters::FilterChain;
+pub use packet_pipeline::BoundedPacketPipeline;
+pub use resampler::StreamingResampler;
+
+/// Compatibility name for the bounded packet pipeline.
+pub type PacketPipeline = BoundedPacketPipeline;
+
+/// Compatibility name for the first-party streaming resampler.
+pub type NexoraResampler = StreamingResampler;
 
 /// Interleaved sample-rate conversion using Rubato's FFT resampler.
 pub fn resample_interleaved(
