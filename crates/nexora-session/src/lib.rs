@@ -120,7 +120,24 @@ struct SessionRecord {
     audio_out: Option<broadcast::Sender<OpusFrame>>,
     /// Handle to the active playback task, so a replacement task can abort it.
     playback_task: Option<Arc<JoinHandle<()>>>,
+    /// When the session was last changed, in milliseconds since the epoch.
+    updated_at_ms: u64,
+    /// The length of the current track, when the source knows it.
+    track_length_ms: Option<u64>,
 }
+
+impl SessionRecord {
+    /// Records that the session changed just now.
+    fn touch(&mut self) {
+        self.updated_at_ms = TimestampMs::now().as_millis();
+    }
+}
+
+/// The number of tracks a session queue holds when no other limit is set.
+pub const DEFAULT_MAX_QUEUE_LENGTH: usize = 1_000;
+
+/// The number of sessions the manager holds when no other limit is set.
+pub const DEFAULT_MAX_SESSIONS: usize = 100;
 
 #[derive(Debug)]
 pub struct SessionManager {
@@ -149,12 +166,42 @@ impl SessionManager {
     /// tracks. A zero capacity is clamped to one so a session can still make
     /// progress; the queue is never unbounded.
     pub fn with_queue_capacity(capacity: usize) -> Self {
-        let (events, _receiver) = broadcast::channel(256);
-        let queue_capacity = capacity.max(1);
         let limits = ResourceLimits {
-            max_queue_depth: queue_capacity,
+            max_queue_depth: capacity.max(1),
             ..ResourceLimits::default()
         };
+        Self::with_resource_limits(limits)
+    }
+
+    /// Builds a manager whose session queues hold at most `max_queue_length`
+    /// tracks. A capacity of zero is refused.
+    pub fn with_max_queue_length(max_queue_length: usize) -> NexoraResult<Self> {
+        Self::with_limits(max_queue_length, DEFAULT_MAX_SESSIONS)
+    }
+
+    /// Builds a manager with queue-depth and session-count bounds.
+    pub fn with_limits(max_queue_length: usize, max_sessions: usize) -> NexoraResult<Self> {
+        if max_queue_length == 0 {
+            return Err(NexoraError::config(
+                "the queue capacity must be at least one track",
+            ));
+        }
+        if max_sessions == 0 {
+            return Err(NexoraError::config(
+                "the session limit must be at least one session",
+            ));
+        }
+        let limits = ResourceLimits {
+            max_sessions,
+            max_queue_depth: max_queue_length,
+            ..ResourceLimits::default()
+        };
+        Ok(Self::with_resource_limits(limits))
+    }
+
+    fn with_resource_limits(limits: ResourceLimits) -> Self {
+        let (events, _receiver) = broadcast::channel(256);
+        let queue_capacity = limits.max_queue_depth;
         Self {
             sessions: RwLock::new(HashMap::new()),
             audio: PlaybackRegistry::new(),
@@ -165,6 +212,16 @@ impl SessionManager {
             limits: std::sync::RwLock::new(limits),
             decoders: DecoderLimit::new(limits.max_decoder_instances),
         }
+    }
+
+    /// The largest number of tracks one session queue may hold.
+    pub fn max_queue_length(&self) -> usize {
+        self.queue_capacity
+    }
+
+    /// The largest number of sessions the manager holds.
+    pub fn max_sessions(&self) -> usize {
+        self.resource_limits().max_sessions
     }
 
     /// The number of events emitted so far; the next event uses this + 1.
@@ -314,8 +371,9 @@ impl SessionManager {
         if let Ok(sessions) = sessions
             && let Some(record) = sessions.get(session_id)
             && let Some(sender) = &record.playback
+            && let Err(error) = sender.send(signal)
         {
-            let _ = sender.send(signal);
+            tracing::debug!(%session_id, %error, "the playback task took no signal");
         }
     }
 
@@ -330,6 +388,7 @@ impl SessionManager {
             .get_mut(session_id)
             .ok_or_else(|| NexoraError::service("session not found"))?;
         record.position_ms = position_ms;
+        record.touch();
         Ok(())
     }
 
@@ -345,6 +404,7 @@ impl SessionManager {
             record.current_track = None;
             record.position_ms = 0;
             record.playback = None;
+            record.touch();
         }
         self.emit(
             session_id,
@@ -366,6 +426,7 @@ impl SessionManager {
                 .ok_or_else(|| NexoraError::service("session not found"))?;
             record.current_track = None;
             record.position_ms = 0;
+            record.touch();
         }
         self.emit(
             session_id,
@@ -386,6 +447,7 @@ impl SessionManager {
             record.current_track = None;
             record.position_ms = 0;
             record.playback = None;
+            record.touch();
         }
         self.emit(
             session_id,
@@ -432,6 +494,8 @@ impl SessionManager {
             playback: None,
             audio_out: None,
             playback_task: None,
+            updated_at_ms: TimestampMs::now().as_millis(),
+            track_length_ms: None,
         };
         sessions.insert(session_id.clone(), record);
         drop(sessions);
@@ -470,9 +534,17 @@ impl SessionManager {
             let record = sessions
                 .get_mut(session_id)
                 .ok_or_else(|| NexoraError::service("session not found"))?;
+            if let Some(length) = record.track_length_ms
+                && request.start_position_ms > length
+            {
+                return Err(NexoraError::invalid_input(
+                    "the start position is past the end of the track",
+                ));
+            }
             record.current_track = Some(request.track_id.clone());
             record.position_ms = request.start_position_ms;
             record.status = "playing".to_string();
+            record.touch();
         }
         self.emit(
             session_id,
@@ -508,6 +580,7 @@ impl SessionManager {
                 .get_mut(session_id)
                 .ok_or_else(|| NexoraError::service("session not found"))?;
             record.status = status.to_string();
+            record.touch();
         }
         self.emit(session_id, event, json!({}));
         Ok(())
@@ -525,6 +598,7 @@ impl SessionManager {
             if let Some(handle) = record.playback_task.take() {
                 handle.abort();
             }
+            record.touch();
         }
         self.signal_playback(session_id, PlaybackSignal::Stop);
         self.emit(session_id, SessionEventType::PlaybackStopped, json!({}));
@@ -537,7 +611,15 @@ impl SessionManager {
             let record = sessions
                 .get_mut(session_id)
                 .ok_or_else(|| NexoraError::service("session not found"))?;
+            if let Some(length) = record.track_length_ms
+                && position_ms > length
+            {
+                return Err(NexoraError::invalid_input(
+                    "the seek position is past the end of the track",
+                ));
+            }
             record.position_ms = position_ms;
+            record.touch();
         }
         self.signal_playback(session_id, PlaybackSignal::Seek(position_ms));
         self.emit(
@@ -558,6 +640,7 @@ impl SessionManager {
                 .get_mut(session_id)
                 .ok_or_else(|| NexoraError::service("session not found"))?;
             record.volume = volume;
+            record.touch();
         }
         self.signal_playback(session_id, PlaybackSignal::SetVolume(volume));
         self.emit(
@@ -610,6 +693,7 @@ impl SessionManager {
             });
         }
         record.queue.push_back(track_id);
+        record.touch();
         Ok(record.queue.len())
     }
 
@@ -619,6 +703,30 @@ impl SessionManager {
             .get(session_id)
             .ok_or_else(|| NexoraError::service("session not found"))?;
         Ok(record.queue.iter().cloned().collect())
+    }
+
+    /// Records the length of the track that is playing.
+    pub async fn set_track_length(
+        &self,
+        session_id: &SessionId,
+        length_ms: Option<u64>,
+    ) -> NexoraResult<()> {
+        let mut sessions = self.sessions.write().await;
+        let record = sessions
+            .get_mut(session_id)
+            .ok_or_else(|| NexoraError::service("session not found"))?;
+        record.track_length_ms = length_ms;
+        record.touch();
+        Ok(())
+    }
+
+    /// The length of the track that is playing, when it is known.
+    pub async fn track_length(&self, session_id: &SessionId) -> NexoraResult<Option<u64>> {
+        let sessions = self.sessions.read().await;
+        let record = sessions
+            .get(session_id)
+            .ok_or_else(|| NexoraError::service("session not found"))?;
+        Ok(record.track_length_ms)
     }
 
     /// Pop the next queued track from the front (FIFO), returning `None` if the
@@ -672,6 +780,8 @@ impl SessionManager {
             payload,
             correlation_id: "api-v1".to_string(),
         };
-        let _ = self.events.send(envelope);
+        if let Err(error) = self.events.send(envelope) {
+            tracing::debug!(%session_id, %error, "the event had no active subscriber");
+        }
     }
 }

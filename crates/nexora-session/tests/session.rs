@@ -347,3 +347,106 @@ async fn events_have_monotonic_sequences_and_a_lagged_subscriber_sees_a_gap() {
         "sequences resume monotonically after a gap: {after:?}"
     );
 }
+
+#[tokio::test]
+async fn a_zero_queue_capacity_is_refused() {
+    assert!(SessionManager::with_max_queue_length(0).is_err());
+}
+
+#[tokio::test]
+async fn a_long_queue_stays_in_arrival_order() {
+    let manager = SessionManager::with_max_queue_length(512).expect("a usable capacity");
+    let created = manager
+        .create(AudioFormat::new(48_000, 2, AudioCodec::Opus))
+        .await
+        .unwrap();
+    let session_id = nexora_common::SessionId::new(created.session_id.as_str()).unwrap();
+
+    for index in 0..500 {
+        let track_id = nexora_common::TrackId::new(format!("track_{index}")).unwrap();
+        manager.enqueue(&session_id, track_id).await.unwrap();
+    }
+
+    for index in 0..500 {
+        let popped = manager
+            .pop_next_queued(&session_id)
+            .await
+            .unwrap()
+            .expect("a queued track");
+        assert_eq!(popped.as_str(), format!("track_{index}"));
+    }
+    assert_eq!(manager.pop_next_queued(&session_id).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_seek_past_the_end_of_the_track_is_refused() {
+    let manager = SessionManager::new();
+    let created = manager
+        .create(AudioFormat::new(48_000, 2, AudioCodec::Opus))
+        .await
+        .unwrap();
+    let session_id = nexora_common::SessionId::new(created.session_id.as_str()).unwrap();
+    manager
+        .set_track_length(&session_id, Some(10_000))
+        .await
+        .unwrap();
+
+    let error = manager
+        .seek(&session_id, 10_001)
+        .await
+        .expect_err("a seek past the end is refused");
+    assert!(
+        matches!(error, nexora_error::NexoraError::InvalidInput { .. }),
+        "a seek past the end is an input error, got {error:?}"
+    );
+    assert_eq!(manager.get(&session_id).await.unwrap().position_ms, 0);
+
+    manager.seek(&session_id, 10_000).await.unwrap();
+    assert_eq!(manager.get(&session_id).await.unwrap().position_ms, 10_000);
+}
+
+#[tokio::test]
+async fn a_seek_is_accepted_when_the_track_length_is_unknown() {
+    let manager = SessionManager::new();
+    let created = manager
+        .create(AudioFormat::new(48_000, 2, AudioCodec::Opus))
+        .await
+        .unwrap();
+    let session_id = nexora_common::SessionId::new(created.session_id.as_str()).unwrap();
+
+    manager.seek(&session_id, 3_600_000).await.unwrap();
+    assert_eq!(
+        manager.get(&session_id).await.unwrap().position_ms,
+        3_600_000
+    );
+}
+
+#[tokio::test]
+async fn a_start_position_past_the_end_of_the_track_is_refused() {
+    let manager = SessionManager::new();
+    let created = manager
+        .create(AudioFormat::new(48_000, 2, AudioCodec::Opus))
+        .await
+        .unwrap();
+    let session_id = nexora_common::SessionId::new(created.session_id.as_str()).unwrap();
+    manager
+        .set_track_length(&session_id, Some(5_000))
+        .await
+        .unwrap();
+
+    let error = manager
+        .play(
+            &session_id,
+            PlayRequest {
+                track_id: nexora_common::TrackId::new("track_1").unwrap(),
+                start_position_ms: 5_001,
+            },
+        )
+        .await
+        .expect_err("a start position past the end is refused");
+    assert!(
+        matches!(error, nexora_error::NexoraError::InvalidInput { .. }),
+        "a start position past the end is an input error, got {error:?}"
+    );
+    assert_eq!(manager.get(&session_id).await.unwrap().status, "created");
+}

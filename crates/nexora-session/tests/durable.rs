@@ -2,7 +2,11 @@ use nexora_audio_types::{AudioCodec, AudioFormat};
 use nexora_common::{SessionId, TrackId};
 use nexora_protocol::PlayRequest;
 use nexora_session::SessionManager;
-use nexora_session::durable::{restore_snapshot, snapshot};
+use nexora_session::durable::{
+    SNAPSHOT_VERSION, load_from_file, restore_snapshot, restore_snapshot_with_ttl, save_to_file,
+    snapshot,
+};
+use std::time::Duration;
 
 fn output() -> AudioFormat {
     AudioFormat::new(48_000, 2, AudioCodec::Opus)
@@ -67,9 +71,135 @@ async fn a_playing_session_is_restored_paused_without_a_playback_task() {
 }
 
 #[tokio::test]
-async fn a_snapshot_file_is_versioned_and_survives_a_corrupted_write() {
-    use nexora_session::durable::{load_from_file, save_to_file};
+async fn a_snapshot_file_carries_its_version() {
+    let manager = SessionManager::new();
+    let id = SessionId::new("durable-version").unwrap();
+    manager.create_with_id(id.clone(), output()).await.unwrap();
 
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sessions.json");
+    save_to_file(&manager, &path).await.unwrap();
+
+    let bytes = std::fs::read(&path).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(
+        text.contains(&format!("\"version\": {SNAPSHOT_VERSION}")),
+        "the snapshot states its format version: {text}"
+    );
+
+    let restored = load_from_file(&path).await.unwrap();
+    assert!(restored.get(&id).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_snapshot_without_a_version_is_read_as_the_first_format() {
+    let manager = SessionManager::new();
+    let id = SessionId::new("durable-legacy").unwrap();
+    manager.create_with_id(id.clone(), output()).await.unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sessions.json");
+    let legacy = serde_json::json!({
+        "sessions": [{
+            "sessionId": "durable-legacy",
+            "status": "created",
+            "currentTrack": null,
+            "positionMs": 0,
+            "volume": 100,
+            "queue": [],
+            "output": {"sample_rate": 48000, "channels": 2, "codec": "opus"}
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+    let restored = load_from_file(&path).await.unwrap();
+    assert!(restored.get(&id).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_snapshot_from_a_newer_version_is_refused() {
+    let manager = SessionManager::new();
+    let id = SessionId::new("durable-newer").unwrap();
+    manager.create_with_id(id.clone(), output()).await.unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sessions.json");
+    let newer = serde_json::json!({
+        "version": SNAPSHOT_VERSION + 1,
+        "sessions": []
+    });
+    std::fs::write(&path, serde_json::to_vec_pretty(&newer).unwrap()).unwrap();
+
+    let error = load_from_file(&path)
+        .await
+        .expect_err("a newer format is refused");
+    assert!(
+        matches!(error, nexora_error::NexoraError::InvalidInput { .. }),
+        "an unknown format is an input error, got {error:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_old_session_is_not_restored() {
+    let manager = SessionManager::new();
+    let id = SessionId::new("durable-old").unwrap();
+    manager.create_with_id(id.clone(), output()).await.unwrap();
+
+    let captured = snapshot(&manager).await;
+    // The session was last touched in the past, so it is past its lifetime.
+    let mut aged = captured.clone();
+    aged.sessions[0].updated_at_ms = 1;
+
+    let restored = restore_snapshot_with_ttl(aged, Some(Duration::from_secs(60))).unwrap();
+    assert!(
+        restored.get(&id).await.is_err(),
+        "a session past its lifetime must not come back"
+    );
+
+    let kept = restore_snapshot_with_ttl(captured, Some(Duration::from_secs(60))).unwrap();
+    assert!(kept.get(&id).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_snapshot_write_leaves_no_temporary_file_behind() {
+    let manager = SessionManager::new();
+    manager
+        .create_with_id(SessionId::new("durable-temp").unwrap(), output())
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sessions.json");
+    save_to_file(&manager, &path).await.unwrap();
+
+    let entries: Vec<_> = std::fs::read_dir(directory.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(entries, vec!["sessions.json".to_string()]);
+}
+
+#[tokio::test]
+async fn a_snapshot_write_replaces_the_previous_file() {
+    let manager = SessionManager::new();
+    manager
+        .create_with_id(SessionId::new("durable-replace").unwrap(), output())
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sessions.json");
+    save_to_file(&manager, &path).await.unwrap();
+    let first = std::fs::read(&path).unwrap();
+    save_to_file(&manager, &path).await.unwrap();
+    let second = std::fs::read(&path).unwrap();
+
+    assert!(!first.is_empty());
+    assert_eq!(first, second);
+}
+
+#[tokio::test]
+async fn a_snapshot_file_is_versioned_and_survives_a_corrupted_write() {
     static NEXT_DIR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let unique = NEXT_DIR.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("nexora-snapshot-{}-{unique}", std::process::id()));
@@ -99,8 +229,6 @@ async fn a_snapshot_file_is_versioned_and_survives_a_corrupted_write() {
         "a snapshot file records its schema version"
     );
 
-    // Simulate a crash that left the main file half-written. The previous
-    // valid generation must still load.
     tokio::fs::write(&path, b"{ not json").await.unwrap();
     let restored = load_from_file(&path)
         .await

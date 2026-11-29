@@ -1362,9 +1362,11 @@ dependencies = [
 name = "nexora-audio-decode"
 version = "0.1.0"
 dependencies = [
+ "nexora-audio-codec",
  "nexora-audio-types",
  "nexora-error",
  "symphonia",
+ "tracing",
 ]
 
 [[package]]
@@ -1557,7 +1559,9 @@ dependencies = [
  "nexora-protocol",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

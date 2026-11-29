@@ -5,30 +5,36 @@
 //! event subscriptions are deliberately not saved; a restored session starts
 //! with no playback task attached.
 //!
-//! Snapshot files carry a schema version and are written with a temp-file +
-//! fsync + rename sequence. The previously valid generation is kept in a
-//! sibling backup, so a crash that leaves the main file truncated cannot lose
-//! the last good snapshot.
+//! The file format carries a version, so a snapshot written by another build
+//! is refused instead of being read as something it is not. A snapshot
+//! without a version is read as version 1, which is the first format.
 
+use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use nexora_audio_types::AudioFormat;
-use nexora_common::{SessionId, TrackId};
+use nexora_common::{SessionId, TimestampMs, TrackId};
 use nexora_error::{NexoraError, NexoraResult};
 use serde::{Deserialize, Serialize};
 
 use crate::{SessionManager, SessionRecord};
 
+/// The snapshot format this build writes.
+pub const SNAPSHOT_VERSION: u32 = 1;
+
 /// Schema version written into every new snapshot file.
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = SNAPSHOT_VERSION;
 
 static SAVE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-fn current_schema_version() -> u32 {
-    SNAPSHOT_SCHEMA_VERSION
-}
+/// The default lifetime of a restored session.
+///
+/// A session that was not touched for this long is dropped when the snapshot
+/// is loaded: a restart does not resurrect a session from days ago.
+pub const DEFAULT_SESSION_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// One session's durable state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,11 +49,23 @@ pub struct SessionSnapshotEntry {
     pub volume: u8,
     pub queue: Vec<String>,
     pub output: AudioFormat,
+    /// When the session was last changed, in milliseconds since the epoch.
+    ///
+    /// A snapshot written before this field existed has no timestamp, which
+    /// reads as zero and therefore expires.
+    #[serde(rename = "updatedAtMs", default)]
+    pub updated_at_ms: u64,
+    /// The length of the current track, when known.
+    #[serde(rename = "trackLengthMs", default)]
+    pub track_length_ms: Option<u64>,
 }
 
 /// A restart-safe view of every session that is still live.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionSnapshot {
+    /// The format version of this snapshot.
+    #[serde(default = "default_version")]
+    pub version: u32,
     /// Schema version of this serialized form.
     #[serde(default = "current_schema_version")]
     pub schema_version: u32,
@@ -57,10 +75,20 @@ pub struct SessionSnapshot {
 impl Default for SessionSnapshot {
     fn default() -> Self {
         Self {
+            version: SNAPSHOT_VERSION,
             schema_version: SNAPSHOT_SCHEMA_VERSION,
             sessions: Vec::new(),
         }
     }
+}
+
+/// The version assumed for a snapshot file without a version field.
+fn default_version() -> u32 {
+    SNAPSHOT_VERSION
+}
+
+fn current_schema_version() -> u32 {
+    SNAPSHOT_SCHEMA_VERSION
 }
 
 /// Captures durable state from a running manager.
@@ -83,9 +111,12 @@ pub async fn snapshot(manager: &SessionManager) -> SessionSnapshot {
                 .map(|id| id.as_str().to_owned())
                 .collect(),
             output: record.output.clone(),
+            updated_at_ms: record.updated_at_ms,
+            track_length_ms: record.track_length_ms,
         })
         .collect();
     SessionSnapshot {
+        version: SNAPSHOT_VERSION,
         schema_version: SNAPSHOT_SCHEMA_VERSION,
         sessions,
     }
@@ -96,15 +127,29 @@ pub async fn snapshot(manager: &SessionManager) -> SessionSnapshot {
 /// A session that was explicitly stopped is not restored, and no playback
 /// task is attached: a restart resumes state, never audio.
 pub fn restore_snapshot(snapshot: SessionSnapshot) -> NexoraResult<SessionManager> {
-    if snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION {
-        return Err(NexoraError::invalid_input(
-            "unsupported snapshot schema version",
-        ));
-    }
+    restore_snapshot_with_ttl(snapshot, None)
+}
+
+/// Rebuilds a manager from a snapshot, dropping sessions that are too old.
+///
+/// A lifetime of `None` restores every session. With a lifetime, a session
+/// whose last change is older than the lifetime is dropped.
+pub fn restore_snapshot_with_ttl(
+    snapshot: SessionSnapshot,
+    lifetime: Option<Duration>,
+) -> NexoraResult<SessionManager> {
+    validate_snapshot_version(&snapshot)?;
     let restored = SessionManager::new();
+    let now = TimestampMs::now().as_millis();
     for entry in snapshot.sessions {
         if entry.status == "stopped" {
             continue;
+        }
+        if let Some(lifetime) = lifetime {
+            let age_ms = now.saturating_sub(entry.updated_at_ms);
+            if age_ms > lifetime.as_millis() as u64 {
+                continue;
+            }
         }
         let session_id = SessionId::new(entry.session_id.clone())
             .map_err(|_| NexoraError::invalid_input("snapshot contains an invalid session id"))?;
@@ -116,7 +161,7 @@ pub fn restore_snapshot(snapshot: SessionSnapshot) -> NexoraResult<SessionManage
             .queue
             .into_iter()
             .map(|id| TrackId::new(id).map_err(|_| NexoraError::invalid_input("invalid queue id")))
-            .collect::<NexoraResult<Vec<_>>>()?;
+            .collect::<NexoraResult<VecDeque<_>>>()?;
         // A restored session has no playback task attached, so it must not
         // claim to be playing. Pause it at the saved position instead.
         let status = if entry.status == "playing" {
@@ -129,11 +174,13 @@ pub fn restore_snapshot(snapshot: SessionSnapshot) -> NexoraResult<SessionManage
             current_track,
             position_ms: entry.position_ms,
             volume: entry.volume,
-            queue: queue.into(),
+            queue,
             output: entry.output,
             playback: None,
             audio_out: None,
             playback_task: None,
+            updated_at_ms: entry.updated_at_ms,
+            track_length_ms: entry.track_length_ms,
         };
         restored
             .sessions
@@ -142,6 +189,15 @@ pub fn restore_snapshot(snapshot: SessionSnapshot) -> NexoraResult<SessionManage
             .insert(session_id, record);
     }
     Ok(restored)
+}
+
+fn validate_snapshot_version(snapshot: &SessionSnapshot) -> NexoraResult<()> {
+    if snapshot.version > SNAPSHOT_VERSION || snapshot.schema_version > SNAPSHOT_SCHEMA_VERSION {
+        return Err(NexoraError::invalid_input(
+            "the session snapshot was written by a newer version",
+        ));
+    }
+    Ok(())
 }
 
 /// Path of the sibling file holding the previous valid snapshot.
@@ -198,9 +254,7 @@ impl Drop for TempFileGuard {
     }
 }
 
-/// Best-effort directory fsync. File data is always fsynced before the rename;
-/// a platform that cannot open a directory (notably Windows) simply skips this
-/// final durability step.
+/// Best-effort directory fsync. File data is always fsynced before the rename.
 async fn sync_parent_dir(directory: &Path) {
     let directory = directory.to_path_buf();
     let _ = tokio::task::spawn_blocking(move || {
@@ -210,14 +264,16 @@ async fn sync_parent_dir(directory: &Path) {
     .await;
 }
 
-/// Writes and fsyncs the temp file on a blocking worker. This uses only
-/// `std::fs` and the workspace's existing Tokio features (no `io-util`).
+/// Writes and fsyncs the temp file on a blocking worker.
 async fn write_and_sync(target: &Path, bytes: &[u8]) -> NexoraResult<()> {
     let target = target.to_path_buf();
     let content = bytes.to_vec();
     let result = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
         use std::io::Write;
-        let mut file = std::fs::File::create(&target)?;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)?;
         file.write_all(&content)?;
         file.sync_all()
     })
@@ -229,11 +285,6 @@ async fn write_and_sync(target: &Path, bytes: &[u8]) -> NexoraResult<()> {
 }
 
 /// Atomically writes a versioned snapshot as JSON under the caller's path.
-///
-/// The sequence is: write a unique temp file, fsync it, move the previous
-/// snapshot to the backup, rename the temp file into place, then fsync the
-/// parent directory. A crash at any point leaves either the main file or the
-/// backup holding a valid generation.
 pub async fn save_to_file(manager: &SessionManager, path: &Path) -> NexoraResult<()> {
     let snapshot = snapshot(manager).await;
     let bytes = serde_json::to_vec_pretty(&snapshot)
@@ -254,7 +305,6 @@ pub async fn save_to_file(manager: &SessionManager, path: &Path) -> NexoraResult
     }
 
     if let Err(error) = tokio::fs::rename(&temporary, path).await {
-        // Best-effort recovery: put the previous generation back.
         if tokio::fs::try_exists(&backup).await.unwrap_or(false) {
             let _ = tokio::fs::rename(&backup, path).await;
         }
@@ -269,27 +319,30 @@ pub async fn save_to_file(manager: &SessionManager, path: &Path) -> NexoraResult
     Ok(())
 }
 
-/// Reads a snapshot written by [`save_to_file`], falling back to the previous
-/// valid generation when the main file is missing, truncated, corrupt, or
-/// carries an unsupported schema version.
+/// Reads a snapshot, falling back to the previous valid generation when the
+/// main file is missing, truncated, corrupt, or carries an unsupported schema.
 pub async fn load_from_file(path: &Path) -> NexoraResult<SessionManager> {
+    load_from_file_with_ttl(path, None).await
+}
+
+/// Reads a snapshot, dropping sessions that are older than the lifetime.
+pub async fn load_from_file_with_ttl(
+    path: &Path,
+    lifetime: Option<Duration>,
+) -> NexoraResult<SessionManager> {
     if let Ok(bytes) = tokio::fs::read(path).await
         && let Ok(candidate) = serde_json::from_slice::<SessionSnapshot>(&bytes)
-        && candidate.schema_version == SNAPSHOT_SCHEMA_VERSION
     {
-        return restore_snapshot(candidate);
+        validate_snapshot_version(&candidate)?;
+        return restore_snapshot_with_ttl(candidate, lifetime);
     }
 
     let backup = backup_path(path);
     let bytes = tokio::fs::read(&backup)
         .await
-        .map_err(|_| NexoraError::service("no readable session snapshot generation"))?;
+        .map_err(|error| NexoraError::io_with_source("session snapshot cannot be read", error))?;
     let snapshot: SessionSnapshot = serde_json::from_slice(&bytes)
         .map_err(|_| NexoraError::invalid_input("session snapshot is not valid JSON"))?;
-    if snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION {
-        return Err(NexoraError::invalid_input(
-            "unsupported snapshot schema version",
-        ));
-    }
-    restore_snapshot(snapshot)
+    validate_snapshot_version(&snapshot)?;
+    restore_snapshot_with_ttl(snapshot, lifetime)
 }
