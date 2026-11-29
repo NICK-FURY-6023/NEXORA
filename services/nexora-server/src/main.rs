@@ -8,6 +8,7 @@ use clap::Parser;
 use nexora_audio_types::AudioCodec;
 use nexora_config::{NexoraConfig, resolve_password};
 use nexora_error::NexoraResult;
+use nexora_grpc::GrpcAuthenticator;
 use nexora_grpc::NexoraGrpcService;
 use nexora_grpc::nexora::session_service_server::SessionServiceServer;
 use nexora_server::{
@@ -21,6 +22,7 @@ use nexora_source_universal::PLATFORM_IDS;
 use nexora_source_universal::oauth::TokenStore;
 use nexora_telemetry::init_tracing;
 use tokio_stream::wrappers::TcpListenerStream;
+use tonic::service::interceptor::InterceptedService;
 use tonic::transport::Server;
 
 #[derive(Debug, Parser)]
@@ -51,16 +53,29 @@ struct Args {
     log_filter: String,
 }
 
-#[tokio::main]
-async fn main() -> NexoraResult<()> {
-    let args = Args::parse();
+fn main() -> NexoraResult<()> {
+    let mut args = Args::parse();
     let mut config = NexoraConfig::load(args.config.as_deref())?;
-    if let Some(host) = args.host {
+    if let Some(host) = args.host.take() {
         config.server.host = host;
     }
     if let Some(port) = args.port {
         config.server.port = port;
     }
+    // The runtime follows the worker count the configuration settled on, so
+    // the machine decides how many threads run unless the operator says
+    // otherwise.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(config.engine.worker_threads)
+        .enable_all()
+        .build()
+        .map_err(|error| {
+            nexora_error::NexoraError::service_with_source("cannot start the async runtime", error)
+        })?;
+    runtime.block_on(run(args, config))
+}
+
+async fn run(args: Args, config: NexoraConfig) -> NexoraResult<()> {
     let _telemetry = init_tracing(&args.log_filter)?;
 
     let sources = SourceRegistry::new();
@@ -89,11 +104,28 @@ async fn main() -> NexoraResult<()> {
     }
     register_builtin_sources(&sources, Arc::new(tokens));
 
-    let password = resolve_password(args.password, |name| env::var(name).ok(), || None)?;
+    let password = resolve_password(args.password.clone(), |name| env::var(name).ok(), || None)?;
+
+    // A server that listens on a network interface needs a credential the
+    // operator chose. A credential that was generated on the first run lives
+    // in a private file, so the operator has to look it up before a client
+    // can use it; that is fine for a loopback server and not for a public
+    // one.
+    let explicit_credential = args.password.is_some()
+        || env::var("NEXORA_SERVER_PASSWORD")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .is_some();
+    if !config.server.is_loopback() && !explicit_credential {
+        return Err(nexora_error::NexoraError::config(
+            "a server that listens on a network address needs an explicit credential; \
+             set NEXORA_SERVER_PASSWORD or pass --password",
+        ));
+    }
 
     let sessions = match args.session_snapshot.as_deref() {
         Some(path) => load_sessions(path).await?,
-        None => Arc::new(nexora_session::SessionManager::new()),
+        None => nexora_server::session_manager(config.engine.max_sessions)?,
     };
     // The plugins live in a configured directory: a `<name>.wasm` module with
     // a `<name>.json` manifest beside it.
@@ -108,7 +140,7 @@ async fn main() -> NexoraResult<()> {
         sessions: sessions.clone(),
         nexora_sessions: Arc::new(NexoraSessionManager::new()),
         sources: Arc::new(sources),
-        password,
+        password: password.clone(),
         metrics: Arc::new(RuntimeMetrics::default()),
         audio: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
         voice_sockets: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
@@ -123,6 +155,12 @@ async fn main() -> NexoraResult<()> {
         .parse()
         .map_err(|_| nexora_error::NexoraError::invalid_input("invalid gRPC bind address"))?;
     let grpc_sessions = sessions.clone();
+    // The gRPC surface uses the same credential as the REST surface, so a
+    // client cannot reach the session state through an unauthenticated port.
+    let grpc_authenticator = match password.as_deref() {
+        Some(credential) => GrpcAuthenticator::with_credential(credential.to_owned()),
+        None => GrpcAuthenticator::open(),
+    };
     tokio::spawn(async move {
         let listener = match tokio::net::TcpListener::bind(grpc_address).await {
             Ok(listener) => listener,
@@ -131,9 +169,15 @@ async fn main() -> NexoraResult<()> {
                 return;
             }
         };
-        let service = NexoraGrpcService::new(grpc_sessions);
+        let service = InterceptedService::new(
+            SessionServiceServer::new(NexoraGrpcService::new(grpc_sessions)),
+            move |request: tonic::Request<()>| {
+                grpc_authenticator.check(&request)?;
+                Ok(request)
+            },
+        );
         if let Err(error) = Server::builder()
-            .add_service(SessionServiceServer::new(service))
+            .add_service(service)
             .serve_with_incoming(TcpListenerStream::new(listener))
             .await
         {

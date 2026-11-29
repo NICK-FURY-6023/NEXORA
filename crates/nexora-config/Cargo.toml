@@ -10,4 +10,5 @@ getrandom = { workspace = true }
 base64 = { workspace = true }
 serde = { workspace = true }
 figment = { workspace = true }
+sysinfo = { workspace = true }
 nexora-error = { path = "../nexora-error" }

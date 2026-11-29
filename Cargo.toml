@@ -48,6 +48,9 @@ audioadapter-buffers = "=5.2.0"
 audioadapter = "=5.0.0"
 criterion = "=0.8.2"
 getrandom = "=0.4.3"
+sysinfo = "=0.40.4"
+reqwest = { version = "=0.13.5", features = ["stream"] }
+tempfile = "=3.27.0"
 async-trait = "=0.1.92"
 axum = { version = "=0.8.9", features = ["ws"] }
 tonic = { version = "=0.14.9", features = ["transport"] }
@@ -55,5 +58,3 @@ prost = "=0.14.6"
 tonic-prost = "=0.14.9"
 tokio-stream = "=0.1.19"
 wasmi = "=2.0.3"
-reqwest = { version = "=0.13.5", features = ["stream"] }
-tempfile = "=3.27.0"

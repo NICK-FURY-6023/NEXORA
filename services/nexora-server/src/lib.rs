@@ -18,6 +18,7 @@ use nexora_audio_pipeline::{OpusFrame, OutputCodec, encode_file_packets, process
 use nexora_audio_types::AudioFormat;
 use nexora_common::{SessionId, TrackId};
 use nexora_error::{NexoraError, NexoraResult};
+use nexora_http::{DownloadedMedia, HttpClientConfig, NexoraHttpClient};
 use nexora_protocol::{
     CreateSessionRequest, HealthStatus, NexoraErrorSeverity, NexoraEventMessage, NexoraException,
     NexoraFilters, NexoraPlayerState, NexoraPlayerUpdateFrame, NexoraTrackEndReason, PlayRequest,
@@ -206,30 +207,31 @@ pub type AudioChannels = Arc<tokio::sync::RwLock<HashMap<SessionId, broadcast::S
 
 /// Downloads an HTTP source into a temporary file the decoder can read.
 ///
-/// The URL goes through the source framework's SSRF validation first, so a
-/// private-network target is refused before anything is fetched.
-pub async fn download_source_to_temp(url: &str) -> NexoraResult<PathBuf> {
-    nexora_source_framework::validate_public_http_url(url)
-        .map_err(|_| NexoraError::invalid_input("source url is not a public http target"))?;
-    let response = reqwest::get(url)
+/// The request goes through the shared HTTP client, which refuses
+/// private-network targets, caps the response size, and streams the body into
+/// a temporary file. The returned owner keeps that file alive and removes it
+/// when it is dropped, so a failed download, a cancelled task and a finished
+/// playback all clean up after themselves.
+pub async fn download_source_to_temp(url: &str) -> NexoraResult<DownloadedMedia> {
+    shared_http_client()
+        .download_to_temp(url)
         .await
-        .map_err(|error| NexoraError::io_with_source("cannot fetch the source", error))?;
-    if !response.status().is_success() {
-        return Err(NexoraError::service("the source refused the request"));
-    }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| NexoraError::io_with_source("cannot read the source", error))?;
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let path = std::env::temp_dir().join(format!("nexora-source-{unique}"));
-    tokio::fs::write(&path, &bytes)
-        .await
-        .map_err(|error| NexoraError::io_with_source("cannot store the source", error))?;
-    Ok(path)
+        .map_err(|error| {
+            tracing::warn!(%url, %error, "the source could not be downloaded");
+            error
+        })
+}
+
+/// The process-wide HTTP client.
+///
+/// One client means one connection pool and one egress policy for the whole
+/// process.
+pub fn shared_http_client() -> &'static NexoraHttpClient {
+    static CLIENT: OnceLock<NexoraHttpClient> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        NexoraHttpClient::new(HttpClientConfig::default())
+            .expect("the default http configuration is valid")
+    })
 }
 
 #[derive(Debug)]
@@ -278,6 +280,14 @@ impl ApiError {
             status: StatusCode::UNPROCESSABLE_ENTITY,
             code: "UNSUPPORTED_SOURCE",
             message: "source type cannot be streamed yet".to_owned(),
+        }
+    }
+
+    fn internal(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code: "INTERNAL",
+            message: message.into(),
         }
     }
 }
@@ -352,16 +362,6 @@ pub(crate) enum AuthFailure {
     Invalid,
 }
 
-/// Constant-time equality over byte slices of possibly different lengths.
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    let mut difference = 0u8;
-    for index in 0..left.len().max(right.len()) {
-        difference |=
-            left.get(index).copied().unwrap_or(0) ^ right.get(index).copied().unwrap_or(0);
-    }
-    difference == 0
-}
-
 /// The single credential check used by every REST and WebSocket route.
 pub(crate) fn check_credential(
     headers: &HeaderMap,
@@ -378,10 +378,10 @@ pub(crate) fn check_credential(
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
     {
-        Some(value) => value.strip_prefix("Bearer ").unwrap_or(value),
+        Some(value) => value,
         None => return Err(AuthFailure::Missing),
     };
-    if constant_time_eq(supplied.as_bytes(), expected.as_bytes()) {
+    if nexora_common::auth::credential_matches(expected, Some(supplied)) {
         Ok(())
     } else {
         state.metrics.error();
@@ -450,6 +450,14 @@ pub async fn load_sessions(path: &FsPath) -> NexoraResult<Arc<SessionManager>> {
     Ok(Arc::new(
         nexora_session::durable::load_from_file(path).await?,
     ))
+}
+
+/// Builds a session manager that honours the configured session limit.
+pub fn session_manager(max_sessions: usize) -> NexoraResult<Arc<SessionManager>> {
+    Ok(Arc::new(SessionManager::with_limits(
+        nexora_session::DEFAULT_MAX_QUEUE_LENGTH,
+        max_sessions,
+    )?))
 }
 
 /// Writes the current session state to a snapshot file.
@@ -584,19 +592,22 @@ pub(crate) async fn start_playback(
         .resolve(&TrackReference::new(track_id.as_str()), &internal_auth())
         .await?;
     // A local file plays from disk; an HTTP source is fetched into a
-    // temporary file first, so the decoder reads it the same way.
-    let (path, downloaded) = match resolved {
-        ResolvedSource::LocalFile { path } => (path, false),
-        ResolvedSource::Stream { url } => (
-            download_source_to_temp(&url).await.map_err(|error| {
+    // temporary file first, so the decoder reads it the same way. The
+    // downloaded file is owned by the playback task, so it is removed when the
+    // task ends, is replaced or is cancelled.
+    let (path, media) = match resolved {
+        ResolvedSource::LocalFile { path } => (path, None),
+        ResolvedSource::Stream { url } => {
+            let media = download_source_to_temp(&url).await.map_err(|error| {
                 ApiError::new(
                     StatusCode::SERVICE_UNAVAILABLE,
                     error.to_string(),
                     "/api/v1/sessions/play",
                 )
-            })?,
-            true,
-        ),
+            })?;
+            let path = media.path().to_path_buf();
+            (path, Some(media))
+        }
     };
     let format = state.sessions.output_format(session_id).await?;
 
@@ -632,6 +643,20 @@ pub(crate) async fn start_playback(
     let sources = Arc::clone(&state.sources);
     let nexora_sessions = Arc::clone(&state.nexora_sessions);
     let player = nexora_player_for(&nexora_sessions, session_id, track_id).await;
+    // The track length lets a seek past the end of the track be refused
+    // instead of starting a track that has already ended.
+    let track_length_ms = player
+        .as_ref()
+        .and_then(|player| player.track.as_ref())
+        .map(|track| track.info.length)
+        .filter(|length| *length > 0);
+    if let Err(error) = state
+        .sessions
+        .set_track_length(session_id, track_length_ms)
+        .await
+    {
+        tracing::warn!(%error, %session_id, "the track length could not be stored");
+    }
     // M5: the UDP voice socket belongs to the player, not to the track. The
     // reference holds one media connection per player and closes it when the
     // player is destroyed, so a track change keeps the same socket.
@@ -652,7 +677,7 @@ pub(crate) async fn start_playback(
         session_id.clone(),
         track_id.clone(),
         path,
-        downloaded,
+        media,
         format,
         control_rx,
         PlaybackContext {
@@ -865,7 +890,7 @@ async fn run_playback(
     session_id: SessionId,
     track_id: TrackId,
     mut path: PathBuf,
-    downloaded: bool,
+    mut media: Option<DownloadedMedia>,
     format: AudioFormat,
     mut control: watch::Receiver<PlaybackSignal>,
     context: PlaybackContext,
@@ -891,8 +916,11 @@ async fn run_playback(
     let voice_target = resolve_voice_target(voice_endpoint.as_deref()).await;
     let mut packets = match prepare_packets(&path, &format, volume, &filters).await {
         Ok(packets) => packets,
-        Err(_) => {
-            let _ = sessions.fail(&session_id, "source decode failed").await;
+        Err(error) => {
+            tracing::warn!(%error, %session_id, "the source could not be decoded");
+            if let Err(error) = sessions.fail(&session_id, "source decode failed").await {
+                tracing::warn!(%error, %session_id, "the session state could not be changed");
+            }
             emit_track_exception(
                 &nexora_sessions,
                 &session_id,
@@ -974,7 +1002,9 @@ async fn run_playback(
                     PlaybackSignal::Seek(position) => {
                         position_ms = position;
                         index = (position / 20) as usize;
-                        let _ = sessions.update_position(&session_id, position_ms).await;
+                        if let Err(error) = sessions.update_position(&session_id, position_ms).await {
+                            tracing::warn!(%error, %session_id, "the session position could not be stored");
+                        }
                     }
                     PlaybackSignal::SetVolume(next) => {
                         if next == volume {
@@ -994,13 +1024,24 @@ async fn run_playback(
                 }
                 let Some(payload) = packets.get(index).cloned() else {
                     // The track ended: advance to the next queued track when one exists.
-                    let Some(next_track) = sessions.pop_next_queued(&session_id).await.ok().flatten()
-                    else {
-                        let _ = sessions.finish(&session_id).await;
+                    let next_track = match sessions.pop_next_queued(&session_id).await {
+                        Ok(Some(track)) => Some(track),
+                        Ok(None) => None,
+                        Err(error) => {
+                            tracing::warn!(%error, %session_id, "the queue could not be read");
+                            None
+                        }
+                    };
+                    let Some(next_track) = next_track else {
+                        if let Err(error) = sessions.finish(&session_id).await {
+                            tracing::warn!(%error, %session_id, "the session state could not be changed");
+                        }
                         emit_track_end(&nexora_sessions, &session_id, &track_id, NexoraTrackEndReason::Finished).await;
                         break;
                     };
-                    let _ = sessions.end_track(&session_id).await;
+                    if let Err(error) = sessions.end_track(&session_id).await {
+                        tracing::warn!(%error, %session_id, "the session state could not be changed");
+                    }
                     // The queue takes over, which is the gapless transition:
                     // the next track starts without a gap.
                     emit_track_end(
@@ -1010,24 +1051,56 @@ async fn run_playback(
                         NexoraTrackEndReason::Gapless,
                     )
                     .await;
-                    let Ok(ResolvedSource::LocalFile { path: next_path }) = sources
+                    let resolved = sources
                         .resolve(&TrackReference::new(next_track.as_str()), &internal_auth())
-                        .await
-                    else {
-                        let _ = sessions.fail(&session_id, "source resolve failed").await;
-                        emit_track_exception(
-                            &nexora_sessions,
-                            &session_id,
-                            &next_track,
-                            "source resolve failed",
-                            NexoraErrorSeverity::Fault,
-                        )
                         .await;
-                        break;
+                    // Every source type advances the queue: a local file plays
+                    // from disk, an HTTP source is fetched into a temporary file
+                    // first.
+                    let (next_path, next_media) = match resolved {
+                        Ok(ResolvedSource::LocalFile { path }) => (path, None),
+                        Ok(ResolvedSource::Stream { url }) => {
+                            match download_source_to_temp(&url).await {
+                                Ok(downloaded) => {
+                                    let path = downloaded.path().to_path_buf();
+                                    (path, Some(downloaded))
+                                }
+                                Err(error) => {
+                                    tracing::warn!(%url, %error, "the queued source could not be downloaded");
+                                    if let Err(error) = sessions.fail(&session_id, "source download failed").await {
+                                        tracing::warn!(%error, %session_id, "the session state could not be changed");
+                                    }
+                                    emit_track_exception(
+                                        &nexora_sessions,
+                                        &session_id,
+                                        &next_track,
+                                        "source download failed",
+                                        NexoraErrorSeverity::Fault,
+                                    )
+                                    .await;
+                                    break;
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            tracing::warn!(%error, "the queued source could not be resolved");
+                            if let Err(error) = sessions.fail(&session_id, "source resolve failed").await {
+                                tracing::warn!(%error, %session_id, "the session state could not be changed");
+                            }
+                            emit_track_exception(
+                                &nexora_sessions,
+                                &session_id,
+                                &next_track,
+                                "source resolve failed",
+                                NexoraErrorSeverity::Fault,
+                            )
+                            .await;
+                            break;
+                        }
                     };
                     match prepare_packets(&next_path, &format, volume, &filters).await {
                         Ok(next_packets) => {
-                            let _ = sessions
+                            if let Err(error) = sessions
                                 .play(
                                     &session_id,
                                     PlayRequest {
@@ -1035,16 +1108,24 @@ async fn run_playback(
                                         start_position_ms: 0,
                                     },
                                 )
-                                .await;
+                                .await
+                            {
+                                tracing::warn!(%error, %session_id, "the next track could not be started");
+                            }
                             path = next_path;
+                            // The previous temporary file is no longer needed.
+                            media = next_media;
                             packets = next_packets;
                             index = 0;
                             position_ms = 0;
                             ticker.reset();
                             emit_track_start(&nexora_sessions, &session_id, &next_track).await;
                         }
-                        Err(_) => {
-                            let _ = sessions.fail(&session_id, "source decode failed").await;
+                        Err(error) => {
+                            tracing::warn!(%error, "the queued source could not be decoded");
+                            if let Err(error) = sessions.fail(&session_id, "source decode failed").await {
+                                tracing::warn!(%error, %session_id, "the session state could not be changed");
+                            }
                             emit_track_exception(
                                 &nexora_sessions,
                                 &session_id,
@@ -1059,7 +1140,9 @@ async fn run_playback(
                     continue;
                 };
                 let frame = OpusFrame::packet(index as u64, payload.clone());
-                let _ = sessions.audio_registry().send_frame(&session_id, frame).await;
+                if !sessions.audio_registry().send_frame(&session_id, frame).await {
+                    tracing::debug!(%session_id, "no subscriber took the audio frame");
+                }
                 metrics.streamed(payload.len());
                 // M5: frame the Opus packet as RTP, encrypt the payload with
                 // XSecret (AES-128-CTR keyed by the voice session token, nonce
@@ -1070,12 +1153,15 @@ async fn run_playback(
                     && let (Some(socket), Some(target)) =
                         (voice_socket.as_ref(), voice_target)
                     && let Ok(datagram) = voice_stream.next_packet(key, &payload)
+                    && let Err(error) = socket.send_to(&datagram, target).await
                 {
-                    let _ = socket.send_to(&datagram, target).await;
+                    tracing::warn!(%error, "the voice packet could not be sent");
                 }
                 index += 1;
                 position_ms += 20;
-                let _ = sessions.update_position(&session_id, position_ms).await;
+                if let Err(error) = sessions.update_position(&session_id, position_ms).await {
+                    tracing::warn!(%error, %session_id, "the session position could not be stored");
+                }
             }
         }
     }
@@ -1083,15 +1169,10 @@ async fn run_playback(
     update_task.abort();
     sessions.detach_playback(&session_id).await;
     sessions.audio_registry().deregister(&session_id).await;
-    if downloaded {
-        let _ = tokio::fs::remove_file(&path).await;
-    }
     // Dropping `voice_socket` closes the port when playback ends.
     drop(voice_socket);
-    // A source that was fetched into a temporary file is removed with it.
-    if downloaded {
-        let _ = tokio::fs::remove_file(&path).await;
-    }
+    // Dropping the downloaded media removes the temporary file it owns.
+    drop(media);
 }
 
 async fn pause(
@@ -1203,11 +1284,12 @@ async fn stream_audio(
         return Err(ApiError::unsupported());
     };
 
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let output = std::env::temp_dir().join(format!("nexora-stream-{unique}.opus"));
+    // The output lives in a private temporary directory, so it is removed
+    // when this handler returns, also when the write or the read fails.
+    let output_directory = tempfile::tempdir().map_err(|error| {
+        ApiError::internal(format!("the stream output is unavailable: {error}"))
+    })?;
+    let output = output_directory.path().join("stream.opus");
     let input = path.clone();
     let output_path = output.clone();
     tokio::task::spawn_blocking(move || {
@@ -1226,7 +1308,6 @@ async fn stream_audio(
         .await
         .map_err(|_| ApiError::not_found())?;
     state.metrics.streamed(bytes.len());
-    let _ = tokio::fs::remove_file(&output).await;
     Ok((
         StatusCode::OK,
         [(axum::http::header::CONTENT_TYPE, "audio/ogg")],

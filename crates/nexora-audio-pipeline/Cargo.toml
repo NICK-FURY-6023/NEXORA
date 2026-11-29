@@ -21,6 +21,7 @@ ctr = "0.10.1"
 
 [dev-dependencies]
 criterion = { workspace = true }
+nexora-error = { path = "../nexora-error" }
 
 [[bench]]
 name = "audio_pipeline"

@@ -227,13 +227,48 @@ impl fmt::Display for TimestampMs {
     }
 }
 
+/// Credential checks that every transport shares.
+///
+/// The comparison is constant time, so the time a server takes to answer
+/// does not tell a caller how much of a credential was correct.
+pub mod auth {
+    /// Compares two byte strings without leaking their contents through time.
+    pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+        if left.len() != right.len() {
+            return false;
+        }
+        let mut difference = 0u8;
+        for (left, right) in left.iter().zip(right.iter()) {
+            difference |= left ^ right;
+        }
+        difference == 0
+    }
+
+    /// Strips the `Bearer ` prefix from an authorization header value.
+    ///
+    /// A header without the prefix is used as it is, which keeps older
+    /// clients working.
+    pub fn bearer_value(header: &str) -> &str {
+        header.strip_prefix("Bearer ").unwrap_or(header)
+    }
+
+    /// Checks a supplied credential against the expected one.
+    ///
+    /// A missing credential never matches.
+    pub fn credential_matches(expected: &str, supplied: Option<&str>) -> bool {
+        let Some(supplied) = supplied else {
+            return false;
+        };
+        constant_time_eq(bearer_value(supplied).as_bytes(), expected.as_bytes())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         ApiVersion, ApplicationId, MAX_IDENTIFIER_LENGTH, ServiceName, SessionId, TimestampMs,
         TrackId,
     };
-
     #[test]
     fn identifiers_accept_valid_values() {
         let session_id = SessionId::new("session-123").expect("valid session identifier");
@@ -391,5 +426,25 @@ mod tests {
         assert_eq!(deserialized, timestamp);
         assert_eq!(deserialized.as_millis(), 1_725_000_000_000);
         let _current_timestamp = TimestampMs::now();
+    }
+
+    #[test]
+    fn a_credential_is_only_accepted_when_it_matches() {
+        assert!(super::auth::credential_matches(
+            "secret",
+            Some("Bearer secret")
+        ));
+        assert!(super::auth::credential_matches("secret", Some("secret")));
+        assert!(!super::auth::credential_matches("secret", Some("Secret")));
+        assert!(!super::auth::credential_matches("secret", Some("secret ")));
+        assert!(!super::auth::credential_matches("secret", Some("")));
+        assert!(!super::auth::credential_matches("secret", None));
+    }
+
+    #[test]
+    fn a_credential_of_another_length_never_matches() {
+        assert!(!super::auth::constant_time_eq(b"secret", b"secre"));
+        assert!(!super::auth::constant_time_eq(b"", b"secret"));
+        assert!(super::auth::constant_time_eq(b"", b""));
     }
 }

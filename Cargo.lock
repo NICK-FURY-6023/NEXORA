@@ -1353,9 +1353,11 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 name = "nexora-audio-codec"
 version = "0.1.0"
 dependencies = [
+ "nexora-audio-types",
  "nexora-error",
  "ogg",
  "opus-rs",
+ "tempfile",
 ]
 
 [[package]]
@@ -1433,6 +1435,7 @@ dependencies = [
  "getrandom 0.4.3",
  "nexora-error",
  "serde",
+ "sysinfo",
 ]
 
 [[package]]
@@ -1520,6 +1523,7 @@ dependencies = [
  "nexora-config",
  "nexora-error",
  "nexora-grpc",
+ "nexora-http",
  "nexora-plugin-api",
  "nexora-protocol",
  "nexora-session",
@@ -1531,6 +1535,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo",
+ "tempfile",
  "tokio",
  "tokio-stream",
  "tokio-tungstenite",

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nexora_audio_types::AudioCodec;
-use nexora_common::{SessionId, TrackId};
+use nexora_common::{SessionId, TrackId, auth};
 use nexora_error::NexoraError;
 use nexora_session::SessionManager;
 use tonic::{Request, Response, Status};
@@ -23,6 +23,49 @@ pub struct NexoraGrpcService {
 impl NexoraGrpcService {
     pub fn new(sessions: Arc<SessionManager>) -> Self {
         Self { sessions }
+    }
+}
+
+/// The credential every gRPC call must carry.
+///
+/// The value is compared in constant time, so the time an answer takes does
+/// not tell a caller how much of the credential was right.
+#[derive(Clone, Debug)]
+pub struct GrpcAuthenticator {
+    credential: Option<Arc<str>>,
+}
+
+impl GrpcAuthenticator {
+    /// An authenticator that accepts every call.
+    ///
+    /// This is only meant for a service that is not reachable from outside
+    /// the machine; a server that listens on a network interface must use
+    /// [`GrpcAuthenticator::with_credential`].
+    pub fn open() -> Self {
+        Self { credential: None }
+    }
+
+    /// An authenticator that requires the given credential.
+    pub fn with_credential(credential: impl Into<Arc<str>>) -> Self {
+        Self {
+            credential: Some(credential.into()),
+        }
+    }
+
+    /// Checks the authorization metadata of a request.
+    pub fn check(&self, request: &Request<()>) -> Result<(), Status> {
+        let Some(expected) = self.credential.as_deref() else {
+            return Ok(());
+        };
+        let supplied = request
+            .metadata()
+            .get("authorization")
+            .and_then(|value| value.to_str().ok());
+        if auth::credential_matches(expected, supplied) {
+            Ok(())
+        } else {
+            Err(Status::unauthenticated("authorization required"))
+        }
     }
 }
 

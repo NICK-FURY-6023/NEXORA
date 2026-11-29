@@ -246,23 +246,48 @@ pub struct BoundedAudioQueue {
     sender: mpsc::Sender<Vec<f32>>,
     receiver: Arc<tokio::sync::Mutex<mpsc::Receiver<Vec<f32>>>>,
     len: Arc<AtomicUsize>,
+    capacity: usize,
 }
 
 impl BoundedAudioQueue {
-    pub fn new(capacity: usize) -> Self {
-        let (sender, receiver) = mpsc::channel(capacity.max(1));
-        Self {
+    /// Creates a queue that holds at most `capacity` frames.
+    ///
+    /// A capacity of zero is refused instead of being turned into a queue of
+    /// one, so a caller never believes it has more room than it has.
+    pub fn new(capacity: usize) -> NexoraResult<Self> {
+        if capacity == 0 {
+            return Err(NexoraError::config(
+                "the audio queue capacity must be at least one frame",
+            ));
+        }
+        let (sender, receiver) = mpsc::channel(capacity);
+        Ok(Self {
             sender,
             receiver: Arc::new(tokio::sync::Mutex::new(receiver)),
             len: Arc::new(AtomicUsize::new(0)),
-        }
+            capacity,
+        })
+    }
+
+    /// The number of frames the queue holds at most.
+    pub fn capacity(&self) -> usize {
+        self.capacity
     }
 
     pub fn try_push(&self, samples: Vec<f32>) -> NexoraResult<()> {
-        self.sender
-            .try_send(samples)
-            .map_err(|_| NexoraError::audio("audio queue is full"))?;
+        // The count moves before the frame is handed over, so a consumer that
+        // takes the frame straight away cannot make the count go negative or
+        // leave a stale frame behind.
         self.len.fetch_add(1, Ordering::SeqCst);
+        if let Err(error) = self.sender.try_send(samples) {
+            self.len.fetch_sub(1, Ordering::SeqCst);
+            return Err(match error {
+                mpsc::error::TrySendError::Full(_) => NexoraError::audio("the audio queue is full"),
+                mpsc::error::TrySendError::Closed(_) => {
+                    NexoraError::service("the audio queue is closed")
+                }
+            });
+        }
         Ok(())
     }
 
@@ -272,6 +297,17 @@ impl BoundedAudioQueue {
             self.len.fetch_sub(1, Ordering::SeqCst);
         }
         samples
+    }
+
+    /// Takes a frame when one is ready, without waiting for one.
+    ///
+    /// [`pop`](Self::pop) waits for the next frame, so it only returns `None`
+    /// when the queue is closed. This variant returns `None` for an empty
+    /// queue as well.
+    pub async fn try_pop(&self) -> Option<Vec<f32>> {
+        let samples = self.receiver.lock().await.try_recv().ok()?;
+        self.len.fetch_sub(1, Ordering::SeqCst);
+        Some(samples)
     }
 
     pub fn len(&self) -> usize {

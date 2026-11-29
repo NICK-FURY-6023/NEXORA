@@ -127,14 +127,17 @@ async fn the_audio_websocket_streams_real_opus_packets() {
     .expect("the audio socket must accept the upgrade");
     assert_eq!(response.status().as_u16(), 101);
 
-    // One second of audio is 50 frames of 20 ms. Read for a little longer than
-    // the track lasts, then stop: the socket stays open after the track ends.
-    let deadline = Instant::now() + Duration::from_millis(1_500);
+    // One second of audio is 50 frames of 20 ms. The playback task drops its
+    // sender when the track ends, so the socket closes on its own: the read
+    // runs until that end signal, with a generous deadline as a safety net.
+    // A read timeout only means the producer is late, so the count continues
+    // instead of truncating the measurement.
+    let deadline = Instant::now() + Duration::from_secs(10);
     let mut packets = 0usize;
     let mut bytes = 0usize;
     let mut largest = 0usize;
     while Instant::now() < deadline {
-        let next = tokio::time::timeout(Duration::from_millis(500), socket.next()).await;
+        let next = tokio::time::timeout(Duration::from_millis(1_000), socket.next()).await;
         match next {
             Ok(Some(Ok(Message::Binary(payload)))) => {
                 assert!(!payload.is_empty(), "an Opus packet is never empty");
@@ -160,7 +163,7 @@ async fn the_audio_websocket_streams_real_opus_packets() {
             // server closes the socket without a closing handshake. A readable
             // stream that ends there is the expected end of the track.
             Ok(Some(Err(_))) => break,
-            Err(_) => break,
+            Err(_) => continue,
         }
     }
 

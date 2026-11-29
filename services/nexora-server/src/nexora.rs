@@ -272,11 +272,13 @@ async fn loadstream(
             )
         })?;
     // A local file plays from disk; an HTTP source is fetched into a
-    // temporary file first, so the decoder reads it the same way.
-    let (path, downloaded) = match resolved {
-        ResolvedSource::LocalFile { path } => (path, false),
-        ResolvedSource::Stream { url } => (
-            crate::download_source_to_temp(&url)
+    // temporary file first, so the decoder reads it the same way. The
+    // downloaded file is owned here, so it is removed when this handler
+    // returns or fails.
+    let (path, media) = match resolved {
+        ResolvedSource::LocalFile { path } => (path, None),
+        ResolvedSource::Stream { url } => {
+            let media = crate::download_source_to_temp(&url)
                 .await
                 .map_err(|error| {
                     NexoraApiError::new(
@@ -284,16 +286,23 @@ async fn loadstream(
                         error.to_string(),
                         "/nexora/loadstream",
                     )
-                })?,
-            true,
-        ),
+                })?;
+            let path = media.path().to_path_buf();
+            (path, Some(media))
+        }
     };
 
     let format = AudioFormat::new(48_000, 2, nexora_audio_types::AudioCodec::Pcm);
-    let output = std::env::temp_dir().join(format!(
-        "nexora-loadstream-{}.wav",
-        nexora_common::TimestampMs::now().as_millis()
-    ));
+    // The output lives in a private temporary directory, so it is removed
+    // when this handler returns, also when the write or the read fails.
+    let output_directory = tempfile::tempdir().map_err(|error| {
+        NexoraApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("the stream output directory is unavailable: {error}"),
+            "/nexora/loadstream",
+        )
+    })?;
+    let output = output_directory.path().join("stream.wav");
     let input = path.clone();
     let output_path = output.clone();
     tokio::task::spawn_blocking(move || {
@@ -320,17 +329,16 @@ async fn loadstream(
             "/nexora/loadstream",
         )
     })?;
-    let bytes = tokio::fs::read(&output).await.map_err(|_| {
+    let bytes = tokio::fs::read(&output).await.map_err(|error| {
         NexoraApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "stream output is unreadable",
+            format!("stream output is unreadable: {error}"),
             "/nexora/loadstream",
         )
     })?;
-    let _ = tokio::fs::remove_file(&output).await;
-    if downloaded {
-        let _ = tokio::fs::remove_file(&path).await;
-    }
+    // Dropping the downloaded media removes the temporary file it owns, and
+    // dropping the output directory removes the rendered stream.
+    drop(media);
     Ok((
         StatusCode::OK,
         [(axum::http::header::CONTENT_TYPE, "audio/wav")],
@@ -1427,11 +1435,13 @@ async fn trackstream(
             )
         })?;
     // A local file plays from disk; an HTTP source is fetched into a
-    // temporary file first, so the decoder reads it the same way.
-    let (path, downloaded) = match resolved {
-        ResolvedSource::LocalFile { path } => (path, false),
-        ResolvedSource::Stream { url } => (
-            crate::download_source_to_temp(&url)
+    // temporary file first, so the decoder reads it the same way. The
+    // downloaded file is owned here, so it is removed when this handler
+    // returns or fails.
+    let (path, media) = match resolved {
+        ResolvedSource::LocalFile { path } => (path, None),
+        ResolvedSource::Stream { url } => {
+            let media = crate::download_source_to_temp(&url)
                 .await
                 .map_err(|error| {
                     NexoraApiError::new(
@@ -1439,15 +1449,22 @@ async fn trackstream(
                         error.to_string(),
                         "/nexora/trackstream",
                     )
-                })?,
-            true,
-        ),
+                })?;
+            let path = media.path().to_path_buf();
+            (path, Some(media))
+        }
     };
     let format = AudioFormat::new(48_000, 2, nexora_audio_types::AudioCodec::Opus);
-    let output = std::env::temp_dir().join(format!(
-        "nexora-trackstream-{}.opus",
-        nexora_common::TimestampMs::now().as_millis()
-    ));
+    // The output lives in a private temporary directory, so it is removed
+    // when this handler returns, also when the write or the read fails.
+    let output_directory = tempfile::tempdir().map_err(|error| {
+        NexoraApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("the stream output directory is unavailable: {error}"),
+            "/nexora/trackstream",
+        )
+    })?;
+    let output = output_directory.path().join("stream.opus");
     let input = path.clone();
     let output_path = output.clone();
     tokio::task::spawn_blocking(move || {
@@ -1474,17 +1491,16 @@ async fn trackstream(
             "/nexora/trackstream",
         )
     })?;
-    let bytes = tokio::fs::read(&output).await.map_err(|_| {
+    let bytes = tokio::fs::read(&output).await.map_err(|error| {
         NexoraApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "stream output is unreadable",
+            format!("stream output is unreadable: {error}"),
             "/nexora/trackstream",
         )
     })?;
-    let _ = tokio::fs::remove_file(&output).await;
-    if downloaded {
-        let _ = tokio::fs::remove_file(&path).await;
-    }
+    // Dropping the downloaded media removes the temporary file it owns, and
+    // dropping the output directory removes the rendered stream.
+    drop(media);
     Ok((
         StatusCode::OK,
         [(axum::http::header::CONTENT_TYPE, "audio/ogg")],

@@ -1,5 +1,6 @@
 use std::env;
 use std::fs;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -108,6 +109,53 @@ pub struct NexoraConfig {
     pub plugins: PluginsConfig,
 }
 
+/// The facts about the machine the engine runs on.
+///
+/// The profile is a starting point for the configuration, not a decision: a
+/// configuration file, an environment variable or a command line argument
+/// always wins over what the machine reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MachineProfile {
+    /// The number of hardware threads the process may use.
+    pub cpu_threads: usize,
+    /// The physical memory of the machine in mebibytes.
+    ///
+    /// The value is `None` when the operating system does not report it.
+    pub total_memory_mb: Option<usize>,
+    /// The operating system the engine runs on.
+    pub operating_system: String,
+}
+
+impl MachineProfile {
+    /// Reads the facts the operating system reports.
+    ///
+    /// Detection never fails: a machine that reports nothing usable falls
+    /// back to one thread and no memory figure, and the built-in defaults
+    /// stay in place.
+    pub fn detect() -> Self {
+        let cpu_threads = std::thread::available_parallelism()
+            .map(|value| value.get())
+            .unwrap_or(1);
+        let total_memory_mb = detect_total_memory_mb();
+        Self {
+            cpu_threads,
+            total_memory_mb,
+            operating_system: std::env::consts::OS.to_owned(),
+        }
+    }
+}
+
+/// Reads the physical memory of the machine in mebibytes.
+fn detect_total_memory_mb() -> Option<usize> {
+    let mut system = sysinfo::System::new().ok()?;
+    system.refresh_memory();
+    let bytes = system.total_memory();
+    if bytes == 0 {
+        return None;
+    }
+    usize::try_from(bytes / (1024 * 1024)).ok()
+}
+
 /// Network server configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -124,6 +172,35 @@ impl Default for ServerConfig {
             host: "127.0.0.1".to_owned(),
             port: 8080,
         }
+    }
+}
+
+impl ServerConfig {
+    /// Whether the configured address only reaches this machine.
+    ///
+    /// A server that listens on a loopback address is not reachable from the
+    /// network, so it does not need the extra care a public server needs.
+    pub fn is_loopback(&self) -> bool {
+        is_loopback_host(&self.host)
+    }
+}
+
+/// Whether a host address only reaches this machine.
+///
+/// A host name is treated as a remote address, because a name can resolve to
+/// any address.
+pub fn is_loopback_host(host: &str) -> bool {
+    let host = host.trim();
+    let host = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(host);
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    match host.parse::<IpAddr>() {
+        Ok(address) => address.is_loopback(),
+        Err(_) => false,
     }
 }
 
@@ -238,6 +315,35 @@ impl Default for PluginsConfig {
 }
 
 impl NexoraConfig {
+    /// The configuration the machine itself suggests.
+    ///
+    /// The built-in defaults are the starting point. The detection replaces
+    /// the values that depend on the machine: the worker count follows the
+    /// number of hardware threads, the session limit follows the worker
+    /// count, and the cache size follows the physical memory.
+    ///
+    /// The values are clamped so a very large or very small machine still
+    /// gets a usable configuration.
+    pub fn detected() -> Self {
+        let profile = MachineProfile::detect();
+        Self::detected_for(&profile)
+    }
+
+    /// The detected configuration for a known machine profile.
+    pub fn detected_for(profile: &MachineProfile) -> Self {
+        let mut config = Self::default();
+        let threads = profile.cpu_threads.max(1);
+        config.engine.worker_threads = threads;
+        // Twenty-five sessions per worker keeps the scheduler busy without
+        // letting one machine hold an unbounded number of sessions.
+        config.engine.max_sessions = (threads * 25).clamp(25, 2_000);
+        if let Some(memory) = profile.total_memory_mb {
+            // A quarter of the physical memory, inside documented bounds.
+            config.cache.max_memory_mb = (memory / 4).clamp(64, 4_096);
+        }
+        config
+    }
+
     /// Loads defaults, an optional TOML file, and explicit environment variable
     /// overrides.
     ///
@@ -251,7 +357,10 @@ impl NexoraConfig {
     where
         F: Fn(&str) -> Option<String>,
     {
-        let mut figment = Figment::from(Serialized::defaults(Self::default()));
+        // The order is the built-in defaults, then what the machine reports,
+        // then the configuration file, then the environment.
+        let mut figment = Figment::from(Serialized::defaults(Self::default()))
+            .merge(Serialized::defaults(Self::detected()));
 
         if let Some(path) = path {
             figment = figment.merge(Toml::file(path));
@@ -458,6 +567,117 @@ mod tests {
     }
 
     #[test]
+    fn the_machine_profile_reports_at_least_one_thread() {
+        let profile = super::MachineProfile::detect();
+        assert!(profile.cpu_threads >= 1);
+        assert!(!profile.operating_system.is_empty());
+    }
+
+    #[test]
+    fn the_detected_configuration_follows_the_machine() {
+        let profile = super::MachineProfile {
+            cpu_threads: 8,
+            total_memory_mb: Some(8_192),
+            operating_system: "test".to_owned(),
+        };
+        let config = super::NexoraConfig::detected_for(&profile);
+        assert_eq!(config.engine.worker_threads, 8);
+        assert_eq!(config.engine.max_sessions, 200);
+        assert_eq!(config.cache.max_memory_mb, 2_048);
+        // The values that do not depend on the machine stay at their defaults.
+        assert_eq!(config.server.host, "127.0.0.1");
+        assert_eq!(config.audio.default_codec, "opus");
+    }
+
+    #[test]
+    fn the_detected_configuration_stays_inside_its_bounds() {
+        let tiny = super::NexoraConfig::detected_for(&super::MachineProfile {
+            cpu_threads: 1,
+            total_memory_mb: Some(16),
+            operating_system: "test".to_owned(),
+        });
+        assert_eq!(tiny.engine.worker_threads, 1);
+        assert!(tiny.engine.max_sessions >= 1);
+        assert!(tiny.cache.max_memory_mb >= 1);
+
+        let huge = super::NexoraConfig::detected_for(&super::MachineProfile {
+            cpu_threads: 512,
+            total_memory_mb: Some(1_048_576),
+            operating_system: "test".to_owned(),
+        });
+        assert_eq!(huge.engine.worker_threads, 512);
+        assert!(huge.engine.max_sessions <= 2_000);
+        assert!(huge.cache.max_memory_mb <= 4_096);
+    }
+
+    #[test]
+    fn a_configuration_file_wins_over_the_detected_values() {
+        let path = unique_toml_path();
+        fs::write(&path, "[engine]\nworker_threads = 3\nmax_sessions = 7\n").unwrap();
+
+        let config = super::NexoraConfig::load(Some(&path)).unwrap();
+        assert_eq!(config.engine.worker_threads, 3);
+        assert_eq!(config.engine.max_sessions, 7);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_configuration_file_keeps_the_detected_values_it_does_not_set() {
+        let path = unique_toml_path();
+        fs::write(&path, "[server]\nport = 9999\n").unwrap();
+
+        let detected = super::NexoraConfig::detected();
+        let config = super::NexoraConfig::load(Some(&path)).unwrap();
+        assert_eq!(config.server.port, 9999);
+        assert_eq!(config.engine.worker_threads, detected.engine.worker_threads);
+        assert_eq!(config.engine.max_sessions, detected.engine.max_sessions);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_loopback_address_is_recognised() {
+        for host in [
+            "127.0.0.1",
+            "127.0.0.53",
+            "::1",
+            "[::1]",
+            "localhost",
+            "LocalHost",
+            " 127.0.0.1 ",
+        ] {
+            assert!(
+                super::is_loopback_host(host),
+                "{host} only reaches this machine"
+            );
+            assert!(
+                super::ServerConfig {
+                    host: host.to_owned(),
+                    port: 8080,
+                }
+                .is_loopback()
+            );
+        }
+    }
+
+    #[test]
+    fn a_remote_address_is_not_loopback() {
+        for host in [
+            "0.0.0.0",
+            "::",
+            "192.168.1.10",
+            "10.0.0.1",
+            "example.com",
+            "nexora.local",
+            "",
+        ] {
+            assert!(
+                !super::is_loopback_host(host),
+                "{host} can be reached from the network"
+            );
+        }
+    }
+
+    #[test]
     fn first_run_generates_a_private_credential() {
         let dir = std::env::temp_dir().join(format!(
             "nexora-first-run-{}-{}",
@@ -516,7 +736,11 @@ mod tests {
         assert_eq!(config.audio.default_codec, "pcm_s16le");
         assert_eq!(config.audio.sample_rate, 44_100);
         assert_eq!(config.audio.channels, 1);
-        assert_eq!(config.cache.max_memory_mb, 128);
+        // The file says nothing about the cache, so the detected value stays.
+        assert_eq!(
+            config.cache.max_memory_mb,
+            NexoraConfig::detected().cache.max_memory_mb
+        );
     }
 
     #[test]

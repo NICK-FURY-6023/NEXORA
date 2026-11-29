@@ -55,11 +55,43 @@ fn detects_clipping_samples() {
 
 #[tokio::test]
 async fn bounded_queue_enforces_capacity() {
-    let queue = BoundedAudioQueue::new(2);
+    let queue = BoundedAudioQueue::new(2).expect("a usable capacity");
     assert!(queue.try_push(vec![1.0]).is_ok());
     assert!(queue.try_push(vec![2.0]).is_ok());
-    assert!(queue.try_push(vec![3.0]).is_err());
+    let error = queue.try_push(vec![3.0]).expect_err("the queue is full");
+    assert!(
+        matches!(error, nexora_error::NexoraError::Audio { .. }),
+        "a full queue is an audio error, got {error:?}"
+    );
     assert_eq!(queue.len(), 2);
+    assert_eq!(queue.capacity(), 2);
+}
+
+#[test]
+fn a_zero_capacity_queue_is_refused() {
+    assert!(BoundedAudioQueue::new(0).is_err());
+}
+
+#[tokio::test]
+async fn the_queue_count_follows_the_frames_it_holds() {
+    let queue = BoundedAudioQueue::new(4).expect("a usable capacity");
+    for index in 0..4 {
+        queue
+            .try_push(vec![index as f32])
+            .expect("the queue has room");
+    }
+    assert_eq!(queue.len(), 4);
+    // A refused frame does not change the count.
+    assert!(queue.try_push(vec![9.0]).is_err());
+    assert_eq!(queue.len(), 4);
+
+    for index in 0..4 {
+        let frame = queue.pop().await.expect("a queued frame");
+        assert_eq!(frame, vec![index as f32]);
+    }
+    assert_eq!(queue.len(), 0);
+    assert!(queue.try_pop().await.is_none());
+    assert_eq!(queue.len(), 0);
 }
 
 #[test]
