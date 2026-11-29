@@ -1,0 +1,3111 @@
+{
+  "id": "ev_94ae2099edf71a25d5f55242d4c09f859a3f8189f19b6265a264206c37074352",
+  "subject": {
+    "kind": "directory",
+    "sha256": "b8d36b32c366e1bcd08c59ebedef3c3201ecf4ed52dd53b17f0a1d1e0ec53825",
+    "name": "dist"
+  },
+  "operation": "core_archive_show",
+  "params": {
+    "if_tampered": true,
+    "limit": 500,
+    "max_depth": 3,
+    "max_entries": 200000,
+    "max_total_bytes": 4294967296,
+    "offset": 0,
+    "path": "/home/nickfury6023/.hermes/profiles/devops/cache/scratch/bench/nodelink/dist"
+  },
+  "result": {
+    "by_kind": {
+      "directory": 45,
+      "javascript": 346,
+      "json": 1
+    },
+    "containers": [],
+    "content_id": "inv_b8d36b32c366e1bcd08c59ebedef3c3201ecf4ed52dd53b17f0a1d1e0ec53825",
+    "contradictions": [],
+    "entries": [
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "plugins",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "scripts",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/api",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/bootstrap",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/decrypters",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/lyrics",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/managers",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/meanings",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/modules",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/server",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/sources",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/utils",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/voice",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/workers",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/admission",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/api",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/config",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/lyrics",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/meanings",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/modules",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/playback",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/sources",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/voice",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/typings/workers",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/sources/youtube",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/sources/youtube/clients",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/sources/youtube/sabr",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/dash",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/demuxers",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/filters",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/hls",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/opus",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/processing",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/structs",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/filters/dsp",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/playback/filters/timescale",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/modules/config",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/bootstrap/updater",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "src/bootstrap/updater/providers",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "plugins/@1lucas1apk",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "plugins/nodelink-sample-plugin",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "directory",
+        "path": "plugins/@1lucas1apk/tunnel-cloudflared",
+        "size": 0
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "config.default.js",
+        "role": "script",
+        "sha256": "3bb4f69af54d113d300dbf57c91e3ec28ae4650eabb71993707bef4ba708e329",
+        "size": 24320
+      },
+      {
+        "depth": 0,
+        "kind": "json",
+        "path": "package.json",
+        "role": "package-manifest",
+        "sha256": "d6b00f1107bea6c99b8ece22d6a0f44d30fb68800da7831951579c71812edfbb",
+        "size": 1659
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "plugins/@1lucas1apk/tunnel-cloudflared/index.js",
+        "role": "script",
+        "sha256": "3ca94b11ac3dfbb701ae814460c9dbace6aecca5a83403d2ce72f91bec15c79e",
+        "size": 1966
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "plugins/nodelink-sample-plugin/index.js",
+        "role": "script",
+        "sha256": "f12285621501e6bbf92b2eff078c10d2484f50ecf8c60d7167fd423e94622762",
+        "size": 8156
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "scripts/generate-manifest.js",
+        "role": "script",
+        "sha256": "c0d61f845af6409adca92a63ed84824dcf6a3cb179aa81e8e49eb6c2a64c5583",
+        "size": 1929
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "scripts/test-sources.js",
+        "role": "script",
+        "sha256": "52ba0a4b200af6e74296ff62558d260651b4fa21a564cfb308a406e4edb676d8",
+        "size": 29086
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "scripts/test-updater.js",
+        "role": "script",
+        "sha256": "ce639706933333a5d8e36de8c7306f0779c8ccdeab22420bdab608c1c572ef5c",
+        "size": 10762
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/connection.js",
+        "role": "script",
+        "sha256": "882cbda687879a4c83c77aed9b446b4a3c574d3d72c00476673af043b04fa273",
+        "size": 2191
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/decodeTrack.js",
+        "role": "script",
+        "sha256": "199075e3d4312f9059656877b6ac7970c72f97e5af7bd1596bf1cc3b09e23855",
+        "size": 2853
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/decodeTracks.js",
+        "role": "script",
+        "sha256": "d330dc060d99e4a2bfcc9e0fcca4831cf70ea6d2792ab1e83792ba85e9f23c1a",
+        "size": 2868
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/encodeTrack.js",
+        "role": "script",
+        "sha256": "22b827a88e9cb805ac54f1a32de8ccfc9039247c0dbd4a62fd7bcbfa12115d09",
+        "size": 4646
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/encodedTracks.js",
+        "role": "script",
+        "sha256": "80e2eb5ee2fe46009b3f35f2ad2d05073ed319e785272923f0c6c6a592643798",
+        "size": 4730
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/hls.js",
+        "role": "script",
+        "sha256": "ba1be4ecb6fd0f6a1870ec066c59007241ef64c74cd61b5b5d5934255b59de2a",
+        "size": 6315
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/index.js",
+        "role": "script",
+        "sha256": "676c58616b24ef72aadac8bd986ba1bf0b4a584b658bb6a69344b411d566271d",
+        "size": 21882
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/info.js",
+        "role": "script",
+        "sha256": "b4743d710841dec46cff5085eddfc4afb73778f9ebf6ee9c748183d28543cda7",
+        "size": 4801
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/loadChapters.js",
+        "role": "script",
+        "sha256": "dfc59a070e03fae886cf07542ab7fba463d9058975334c68550c5ed89747e5eb",
+        "size": 4121
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/loadLyrics.js",
+        "role": "script",
+        "sha256": "0aee01f178971c4d11bf06db698ac684203e4c56c4d8a4a769fa10045f741d3f",
+        "size": 5032
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/loadStream.js",
+        "role": "script",
+        "sha256": "ba29c4a49c9803096dcd64b185ff55b6603cde53e7eac2c8f910d3e6ad2408f6",
+        "size": 51119
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/loadTracks.js",
+        "role": "script",
+        "sha256": "93bc5043177fbcedcc192141edf7b0ba48819e9253aec4e4e39a0ed6666aaf29",
+        "size": 6831
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/meaning.js",
+        "role": "script",
+        "sha256": "bf619485b1bcedb140d724cc9f6c6345639672fc0342f119278ad7d0202f76d1",
+        "size": 4924
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/metrics.js",
+        "role": "script",
+        "sha256": "9fe2638465b659e686adce2e1b78d2a79adb29d7859efad66fb10b0e077df7fc",
+        "size": 1271
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/profiler.file.js",
+        "role": "script",
+        "sha256": "9a7ad9ed37f86f287cdd1c0980dca4b7aaf911303643dcc8a3d7c0ff7b07d328",
+        "size": 9589
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/profiler.js",
+        "role": "script",
+        "sha256": "00353a55af0e4865e97d2225bd66133676daa843f6a156e5aa440ecb35eb59b0",
+        "size": 41388
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/profiler.socket.js",
+        "role": "script",
+        "sha256": "163942f53640f996b64b22adb63f43df5ee70b2ccd0c36447b5ff4223680f861",
+        "size": 5429
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/profiler.ui.js",
+        "role": "script",
+        "sha256": "5b9616f2eb597c26542589e06377ae20d989d4ceb2833ee9b6836a4c92e7334c",
+        "size": 103206
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/routeplanner.js",
+        "role": "script",
+        "sha256": "93914b4f560342e272e65930dfe87ab8e778d13667c6123ce4e41f77b9ba148c",
+        "size": 5813
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.groups.js",
+        "role": "script",
+        "sha256": "89ccccdcace3686122bab89ca95c055bb35eaa3af87fc123912e493339508d44",
+        "size": 15654
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.js",
+        "role": "script",
+        "sha256": "b1e51fe3a0aa5fcf589430b3575b6b5123cfb58dce8f288ffad2723daa63ed0c",
+        "size": 3893
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.players.id.lyrics.subscribe.js",
+        "role": "script",
+        "sha256": "bd782467de1a95e61dd75f10e2357e4bd4991e1207e515ec4640c8843e81869e",
+        "size": 4656
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.players.id.mix.id.js",
+        "role": "script",
+        "sha256": "d5764c98a360b81833154f9689fdcd6b4fd095c60bb82ca89dc6cacc48dc7c84",
+        "size": 6311
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.players.id.mix.js",
+        "role": "script",
+        "sha256": "970e55976a252b9e88f5dfb2203ed2b362807e170ae1095182cc7e58438d3bde",
+        "size": 8193
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.players.id.sponsorblock.js",
+        "role": "script",
+        "sha256": "86ad1cea6448d2588b3b9697a258ca84928fb806e5860dab21f39c8cb1ad4e84",
+        "size": 6413
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sessions.id.players.js",
+        "role": "script",
+        "sha256": "6153b876232bc8a285073b0ea30ee9f1f96d73102d9547f1da06ca55240fc86c",
+        "size": 23313
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/sources.health.js",
+        "role": "script",
+        "sha256": "58b612febb391f8dc800f36789c2951e11c0b0a2177a56e0963fbbde417fa14c",
+        "size": 1838
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/stats.js",
+        "role": "script",
+        "sha256": "63b51f3131be09f39a394515ef3f61cdc6e8b92f13fb84547d04caf8d9723a9a",
+        "size": 2180
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/trackstream.js",
+        "role": "script",
+        "sha256": "3b6b7e68e188bc62c37bd2081a058459f50b3588a7fb6a8d5c88560dd5fdb5ee",
+        "size": 4107
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/version.js",
+        "role": "script",
+        "sha256": "f95777be2129a911a888062a44a1dd120693552aed7cbd8a642f1a2ad310b5e0",
+        "size": 1745
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/workers.js",
+        "role": "script",
+        "sha256": "f5b30182b6d215c2a66971a94260b8ae19c7c3dfe595f175fb9fda79009f55cc",
+        "size": 7893
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/youtube.config.js",
+        "role": "script",
+        "sha256": "40e82b9db7d3ea3b3bd775a5e6437891719e06df45aa09a53fd93cf02d72aff1",
+        "size": 10843
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/api/youtube.oauth.js",
+        "role": "script",
+        "sha256": "1ad91ed0e0aade4d21896eddfc06344b4e5f50c44ce2c8f23fa1b658089c585d",
+        "size": 4949
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/branding.js",
+        "role": "script",
+        "sha256": "55b584afcf2bf199316ca9f364c4358d358c09ddb8afdd627cc4cb0bebf4dbe3",
+        "size": 10114
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/cluster.js",
+        "role": "script",
+        "sha256": "c7c51901d6974aae20c0ce0ec1c2a567ad79a16c5e6834fde3c27aa1b022824f",
+        "size": 2685
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/config.js",
+        "role": "script",
+        "sha256": "45c0ce83ba410c7f418a25b234930ad7b6e3c1f15b71d294b264d64f1705a390",
+        "size": 3727
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/runtime.js",
+        "role": "script",
+        "sha256": "d1bc576c6b2cdb1d3a6df6f5dad78902ff311f9c848898a1e5bc068aecc98fde",
+        "size": 5119
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/shutdown.js",
+        "role": "script",
+        "sha256": "9639440f064fb4f232e4c48f6c4975f0654cf68bc3b3db537d8a11a1ee05dc50",
+        "size": 859
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/constants.js",
+        "role": "script",
+        "sha256": "197f60080d24975d0719a6709d4fc5b268b6817d1c0aed963be7d0c451940f73",
+        "size": 1397
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/drain.js",
+        "role": "script",
+        "sha256": "137c399af03e9ed7e248a952a3c7c5bafea092336a8fb2446d7516798066a826",
+        "size": 1022
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/extractor.js",
+        "role": "script",
+        "sha256": "c74c021bb2746dbc8b59fe9cea73b84752a8940e840b2c32aca6856571287cb2",
+        "size": 2631
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/manifest.js",
+        "role": "script",
+        "sha256": "df8fad188cb219acac75c0739fe74a757bfe121f0bc9df198458586f0b299ab5",
+        "size": 765
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/providers/dockerProvider.js",
+        "role": "script",
+        "sha256": "e2c96b0d3b107c7e938fbaa6870cded49b962fa6deec14b1ad4ee521c47ba17f",
+        "size": 880
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/providers/gitProvider.js",
+        "role": "script",
+        "sha256": "6580407fa457e576c4d6307f6647221e2b859c0ffca254ef3125da34dc5a85c8",
+        "size": 4323
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/providers/httpProvider.js",
+        "role": "script",
+        "sha256": "b83b6569a4a9c9b664e3e62d9322b5e3fa060b0318020690092cdcd9b10d92f3",
+        "size": 5603
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/scheduler.js",
+        "role": "script",
+        "sha256": "e148b6ed18f09fbe2635dde21183202fb49eed018e3f1224c438c0018bcc0c30",
+        "size": 3128
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/state.js",
+        "role": "script",
+        "sha256": "c38663e0f70c4d64d5de6c2ef25e3e2188d005f1a893efb628984b1b76ffcc83",
+        "size": 4692
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/swapper.js",
+        "role": "script",
+        "sha256": "00da904922bbbbeec0e60bbc639538150cb8653188c882f0a707b550713dd827",
+        "size": 3607
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/bootstrap/updater/updater.js",
+        "role": "script",
+        "sha256": "e2db5ccb944d2f0ab16e74be2c1f6d046ca5e92eb9989fc252374f5113398c47",
+        "size": 13772
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/constants.js",
+        "role": "script",
+        "sha256": "630e9040153c27f1323f450d8529d73b6602210526533eeca36c4a51c476581c",
+        "size": 14754
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/decrypters/blowfish-cbc.js",
+        "role": "script",
+        "sha256": "8a197c6e49cd7729efa75608b98190b4d189f8f7f81310918229da81f6881a97",
+        "size": 26003
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/decrypters/des-ecb.js",
+        "role": "script",
+        "sha256": "79d935c2d15185ffa82a542768953252c9ee8abf8137b633ca89cc8d5b250ef7",
+        "size": 13243
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/index.js",
+        "role": "script",
+        "sha256": "c1457c4d7f5f01e13061a3e344e4aed06a97fad05d517fb01e85639d3c87981b",
+        "size": 14958
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/bilibili.js",
+        "role": "script",
+        "sha256": "ccc21b444041eeaedae16e1a5a14e0b5ee07d1a6b64c91057de276a72d1895d2",
+        "size": 6600
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/deezer.js",
+        "role": "script",
+        "sha256": "d23b09dd98cd7745de01efd8059ff021036c353f138c45c7f49ff5a604c1ff85",
+        "size": 6289
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/genius.js",
+        "role": "script",
+        "sha256": "2a4a48fdb55d34e877bb8770e0acc5ac92503b79ddde916549c11691f1d9eadc",
+        "size": 11881
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/letrasmus.js",
+        "role": "script",
+        "sha256": "8c271e26456a2a5413e340f5a9f786273379c226ab06a7b495c121704d404003",
+        "size": 13050
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/lrcRed.js",
+        "role": "script",
+        "sha256": "72ec97fa87fd1698771093331e476099e43e480ed377564c6e03be26ff7e45ff",
+        "size": 8901
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/lrclib.js",
+        "role": "script",
+        "sha256": "1a4ba3bba7f511b1ebba94ce4960e8814ea99992f25180b26e8aa9aa5e99d8e4",
+        "size": 16592
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/monochrome.js",
+        "role": "script",
+        "sha256": "553a0f472304ae49dc5a63afdf501efbb29e0146e7aa1675a98f2f5014d7f700",
+        "size": 6176
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/musixmatch.js",
+        "role": "script",
+        "sha256": "86b45a045aae11f267282662f9a40bd031fd92e50bdec44c44e4d51478e701ba",
+        "size": 29304
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/unison.js",
+        "role": "script",
+        "sha256": "361d908383c294c60f96c62c82705a794bbc66919538f629871d8c233c8b6af3",
+        "size": 4212
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/yandexmusic.js",
+        "role": "script",
+        "sha256": "d4e609ae1910c6bc940c324788dbb9d325b5d4367abc78e674a8638ef5de721c",
+        "size": 5871
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/lyrics/youtube.js",
+        "role": "script",
+        "sha256": "85f79340846f23001b05c7c25eb19e80e14c34c2539104142390962ed546b735",
+        "size": 5317
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/admissionManager.js",
+        "role": "script",
+        "sha256": "abd9ef28d4b43df9592c627a5ae414f9130cae0ddb3ca8b3af1361f7e80fcd97",
+        "size": 50772
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/baseCacheManager.js",
+        "role": "script",
+        "sha256": "999f1d9d9ea6d1ada7a50bbb2ada55c6ab83796ae8c217f7d5222df46ca6a938",
+        "size": 14996
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/configValidationManager.js",
+        "role": "script",
+        "sha256": "81d18649ef40f1615e8e7dd28165d82af992b7fab2676c1a41e81d0db5b7142a",
+        "size": 21301
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/connectionManager.js",
+        "role": "script",
+        "sha256": "6a4749aeab6fec7d18bb27bc2a67836be38dcedbee085b728a8f3a34a65750e9",
+        "size": 20509
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/credentialManager.js",
+        "role": "script",
+        "sha256": "96d448657d767daee66ef0c7ca32c18fc47d0803af615202f42846dec8fe9cfc",
+        "size": 3646
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/dosProtectionManager.js",
+        "role": "script",
+        "sha256": "57f8578d5f58553a7f3e471915e6e498a8e1a4b782660a83f582a1756411c762",
+        "size": 20541
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/groupManager.js",
+        "role": "script",
+        "sha256": "02ef301126962f2eb3403b34a32427e3781011d4bcf50db2ee7652c67c16262f",
+        "size": 4644
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/lyricsManager.js",
+        "role": "script",
+        "sha256": "d2b8f7796ffacab7313570df8362625ee85b09bd1fe0e4d07a44ada29f82d24d",
+        "size": 11435
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/meaningManager.js",
+        "role": "script",
+        "sha256": "cc69baf85f97e8a8f4000153c275d0f0e78366a3f3febbbdf965d8ff7effc0ff",
+        "size": 5397
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/playerManager.js",
+        "role": "script",
+        "sha256": "9dd2d30413eebb91e62779a220c018b4b6a17f287ee2ef2fcfa8d121fc45a1ea",
+        "size": 22804
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/pluginManager.js",
+        "role": "script",
+        "sha256": "cdf05d3ad26ec890159c800f7577ceaae4b4985447993c539cf9c7aaefe82117",
+        "size": 16993
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/proxyManager.js",
+        "role": "script",
+        "sha256": "f3d9f61bffd59e87eaec0cd43012aff845b6c187876fff7917fa1b80bb797689",
+        "size": 15452
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/rateLimitManager.js",
+        "role": "script",
+        "sha256": "876be5bac55a9160ccd7f4fda55238be2ecd26d753320b6de1834980231519e7",
+        "size": 19993
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/routePlannerManager.js",
+        "role": "script",
+        "sha256": "6a57bfc086ade7a9e6da990e61b278d1b152d31bc6e8a805bc1a8337c36dd029",
+        "size": 10579
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/sessionManager.js",
+        "role": "script",
+        "sha256": "a525eefbe5df68049a1ac56f3544f2bb84bdaeb10b86eb1db159c089598da66d",
+        "size": 8388
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/sourceHealthManager.js",
+        "role": "script",
+        "sha256": "5e6303bd7af6b2ee8368a9dc8d37999142393535d8dbe37f12dd9ce67f60ff5f",
+        "size": 38665
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/sourceManager.js",
+        "role": "script",
+        "sha256": "4c78df1554a037ef145f3b2cc97d54c601a8cca540b3abc5f63fd51fa584f686",
+        "size": 36181
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/sourceWorkerManager.js",
+        "role": "script",
+        "sha256": "2f53da6d2b362fd53ad98243ef794ccd87ebae17d16d4f2869ff7c49458a4dfb",
+        "size": 33104
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/statsManager.js",
+        "role": "script",
+        "sha256": "dcfba79c4508d8e96758afe1c739bf2cc687a04b34bfc7d6d8a20321cfb677cd",
+        "size": 34631
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/trackCacheManager.js",
+        "role": "script",
+        "sha256": "4467e2eacfbc0a243fc75e3b2cec33213f0ab6e03d83dad4aa6c3834933b44e7",
+        "size": 3553
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/workerFailover.js",
+        "role": "script",
+        "sha256": "3e381517d0a4e4c7c3589bc614d70190a9c6b1cab65f33082eb65664e26a26ca",
+        "size": 8841
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/managers/workerManager.js",
+        "role": "script",
+        "sha256": "17bd013261ea974e7d56b0c08a59b8f3f797bc4e6fa8680f7e15b120ec19bad4",
+        "size": 66570
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/meanings/letrasmus.js",
+        "role": "script",
+        "sha256": "4144289fc294801c71d10767572d7b67584532ba6a84e7bb5223e8ed2b015091",
+        "size": 17027
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/meanings/wikipedia.js",
+        "role": "script",
+        "sha256": "bf76709a58fbc74e5206eb90ca510567eed2721a6cac95c7124a504e24694f7f",
+        "size": 4153
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/config/configMigration.js",
+        "role": "script",
+        "sha256": "7bad3a3e831fa6d4ee2afa0f1c0fccc64e2b2999273a9fcd15a1c8544326db7d",
+        "size": 11936
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/config/configMigration.test.js",
+        "role": "script",
+        "sha256": "e5576c1fa038abb583e5efafaa2ef3fb8676be198163e7bf3400ae6195722d70",
+        "size": 6646
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/googleTranslate.js",
+        "role": "script",
+        "sha256": "6d6a86e4c0893428b1c275806d7de8903ed8b448038ddf41f11cbd6b72fd7df5",
+        "size": 5433
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/lyricsAligner.js",
+        "role": "script",
+        "sha256": "c715998d5b34c25085a42518178e2408a006966bb551087416f4379c4bb89337",
+        "size": 9942
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/lyricsTiming.js",
+        "role": "script",
+        "sha256": "d43efbf695ff5ccad4c43facf7d60eb1faaf570d63fdc3c7e7ec15303a92ef38",
+        "size": 2728
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/playbackLyrics.js",
+        "role": "script",
+        "sha256": "e1d2f7d7e369f6803b7ec0d239d474aa6827ced4ade44765291200ce220e75bd",
+        "size": 2546
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/spotifyAuth.js",
+        "role": "script",
+        "sha256": "61e7d391c82b94a904b927c4a27db7005bff2a58b3c50565e528b06baa84c1c5",
+        "size": 8063
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/spotifyCanvas.js",
+        "role": "script",
+        "sha256": "1354598a95b0ee4076d364050bd02f22e1c73ec4ad2a443bb7b30ef82ddeb601",
+        "size": 6601
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/modules/ttmlLyrics.js",
+        "role": "script",
+        "sha256": "b351619a9cc41239566670b5d21bf8ecf50c9d5e24b4acb036698d5aa42676b1",
+        "size": 10486
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/dash/DASHHandler.js",
+        "role": "script",
+        "sha256": "2afa79a563098e42c729b29e68a5c786f74380543cc78fa9a2227b7e10d25d27",
+        "size": 12771
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/demuxers/Flv.js",
+        "role": "script",
+        "sha256": "9b335fe10dec105f6f03576e830c1564698f10d15941ceebfcbbe51f37bdefce",
+        "size": 4388
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/demuxers/WebmOpus.js",
+        "role": "script",
+        "sha256": "9801f0634e3ad2134734405eb1f88fcb80f539cca2f43daa8d000abe5e14b1cd",
+        "size": 19240
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/AnimatableFilter.js",
+        "role": "script",
+        "sha256": "d6c830082697329ae3ebf1d9e25fe96b18c36fde9b621430da0cb1822b256380",
+        "size": 5181
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/BaseFilter.js",
+        "role": "script",
+        "sha256": "7fdf3433956f9ea56b8b8f191a2e79cfbdd4f8d8a8432bb2e86b6373ba49356c",
+        "size": 120
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/channelMix.js",
+        "role": "script",
+        "sha256": "02230589ea2f8dc95a70cc7b318f596a52450a2c400c6b3b19ecd1cfe7a1dcb5",
+        "size": 3350
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/chorus.js",
+        "role": "script",
+        "sha256": "15cd65c2421d14edc629862f2aea726a31ab4bfe5dd336c6284720c291f40f26",
+        "size": 8081
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/compressor.js",
+        "role": "script",
+        "sha256": "270599da92336e1576f3632b079b8ca1ee123f1567a4dde2a4cd0bbbb0585c53",
+        "size": 4874
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/distortion.js",
+        "role": "script",
+        "sha256": "7efa258d749907084492edf2d7c1d4b4d4f319d795f2d3491fad3183866a3fc1",
+        "size": 4199
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/dsp/allpass.js",
+        "role": "script",
+        "sha256": "5e40d23e8081c63dbb03bf9654d8b2ad0f9df3caf3ab380ec221f3768a300c7e",
+        "size": 635
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/dsp/clamp16Bit.js",
+        "role": "script",
+        "sha256": "d07a63dc91cd2ded406dc79ecda44886d6eac9d31195589495a41364e865d408",
+        "size": 276
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/dsp/delay.js",
+        "role": "script",
+        "sha256": "50d62ec60058cbf0749db31175017be3302e4985e5b10dddbdbd1d1b4fe4c57f",
+        "size": 1232
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/dsp/float64Delay.js",
+        "role": "script",
+        "sha256": "a22f19a14dd6170a5acc94c525938740f502e64f386489aba8604062174545b0",
+        "size": 2421
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/dsp/lfo.js",
+        "role": "script",
+        "sha256": "734ec35a858f615ef7871bc57f620b0e529c2c8c9b4f5994a73947d314acd95e",
+        "size": 2384
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/dsp/waves.js",
+        "role": "script",
+        "sha256": "072c168b38e162b6a394abf1670e306adfbe03af4c6937e781f3ea6b85c93494",
+        "size": 404
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/echo.js",
+        "role": "script",
+        "sha256": "cf9ec792f1f1b5670a09fbc1b14ed4199396ff7d3373185828e642d2f564db0e",
+        "size": 6096
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/equalizer.js",
+        "role": "script",
+        "sha256": "52bf0147e1a7627a10709d0fcfbd54b16b910e72cdd91c3918aa4717d839efae",
+        "size": 7423
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/flanger.js",
+        "role": "script",
+        "sha256": "6c6700d2bffdc864cffb389782a269c1b17398a3b8a0228df73a23954cb81db0",
+        "size": 4112
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/highpass.js",
+        "role": "script",
+        "sha256": "3263a1b94f239db3aa24d8070097d13b7c97b4b20f8c42642b643945164d9cbc",
+        "size": 6897
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/karaoke.js",
+        "role": "script",
+        "sha256": "a2355bb0fd4e2d8fd2589325a2949763cea5123a0d0a585786417186c3729cfa",
+        "size": 11377
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/lowpass.js",
+        "role": "script",
+        "sha256": "ae010dfaefe907b7d310c797c55caf89d22ec0795a8889b7dc9d73334b5fde61",
+        "size": 7185
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/phaser.js",
+        "role": "script",
+        "sha256": "a4e655bd142aed3b0b6cb2f4c25324ee5abbc338436afa51ed3d9a0c511c81d9",
+        "size": 7460
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/phonograph.js",
+        "role": "script",
+        "sha256": "4ffaeee8d4edb592c360df44167700efdedaebcc85cb01b3aaf2ef0055335eaa",
+        "size": 15180
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/reverb.js",
+        "role": "script",
+        "sha256": "37b605385552e71c5b21b3fca7c7282b262f7ead699ad89d6adb39d5fba7127c",
+        "size": 13805
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/rotation.js",
+        "role": "script",
+        "sha256": "1dfcf2aab7347f7c2247439779ccb3886acf046282d88a9dbeec7573e5006ac8",
+        "size": 3556
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/spatial.js",
+        "role": "script",
+        "sha256": "6450b5d553705c1ab1d262d24b623b9d3447b11633172142bd9d29231fab569a",
+        "size": 5191
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/tesseract.js",
+        "role": "script",
+        "sha256": "1070ae61b6b2ea8e5edd9638432150503866afedaec1ee79163b27aaed812119",
+        "size": 5161
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/timescale.js",
+        "role": "script",
+        "sha256": "d12fd2640959170bb294235dba3ac86788004e8343ef0a37947d24243d7e4867",
+        "size": 10417
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/timescale/floatFifoBuffer.js",
+        "role": "script",
+        "sha256": "1e09996153713551d4cb5ad765814ce186dbdb8227ceb8eb7d185a1a968b9f55",
+        "size": 3730
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/timescale/resampler.js",
+        "role": "script",
+        "sha256": "3e7e3a0f59430ac162e7d4fe709c3efd3bfd58a7a1c486c9598c14cfa54b2280",
+        "size": 2468
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/timescale/timeStretch.js",
+        "role": "script",
+        "sha256": "e45d7f578cdcd96d4bbe70854845efc2b81b568f6a07641606fb8ab056248d56",
+        "size": 8474
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/tremolo.js",
+        "role": "script",
+        "sha256": "ef3d35dd3358626e2f224e2325fbe5a9e6fa35edcd1449c0c9a925eba641a711",
+        "size": 3223
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/filters/vibrato.js",
+        "role": "script",
+        "sha256": "4039cd03a11ecc5e8dcb76d6e88c970d34aba7c9a9e911dc4df35372aab8b2f1",
+        "size": 4979
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/hls/AESDecryptor.js",
+        "role": "script",
+        "sha256": "48c6aa87a1ee2a0b0b9553e2f228c34fcc672fb5cb127cf7834d6173770f75bb",
+        "size": 923
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/hls/FMP4Muxer.js",
+        "role": "script",
+        "sha256": "59bc30cfcccfaf2daa9967cc6df192bf1755f1a718f1c296ceabc808d65845f4",
+        "size": 7187
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/hls/HLSHandler.js",
+        "role": "script",
+        "sha256": "d7a61ae3121ed3e7f0bac5fb19dc92384204c7f82ee291f17c8668c3964c4824",
+        "size": 18803
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/hls/HLSServer.js",
+        "role": "script",
+        "sha256": "54d67b77790aa981fd8be7526200eba85bc7bd0cfd4aac9b6ee90336dcb6b9e9",
+        "size": 18728
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/hls/PlaylistParser.js",
+        "role": "script",
+        "sha256": "257237fabbc2d2deb744a6da05794c2863fed1c3c1b55b5bb8a75fe6fb536792",
+        "size": 6837
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/hls/SegmentFetcher.js",
+        "role": "script",
+        "sha256": "98d770238d27b2bb987012b94a7e12e10889c835770c68662c4b27d6e01a4b5f",
+        "size": 7250
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/opus/Opus.js",
+        "role": "script",
+        "sha256": "85ce84b3b9a6460c27e8df345f54c58382538622398ea72b8c7f5507281a1d6d",
+        "size": 9325
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/player.js",
+        "role": "script",
+        "sha256": "e7d940baa91ec8c712b66b589488344a32333c787caad72f7a40d8c06eaae4d5",
+        "size": 170486
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/AudioMixer.js",
+        "role": "script",
+        "sha256": "3112523b2a506c3082dd3d23bf853916db95c3e89844379bed04ba8316f364ab",
+        "size": 14439
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/AudioVisualization.js",
+        "role": "script",
+        "sha256": "feeb1ccbbdb802087902e34c4ff8e2fbb9f02e4d43e4d6d79140c372f55fbc61",
+        "size": 3918
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/AutoMixCacheManager.js",
+        "role": "script",
+        "sha256": "78348edec074011791d21a52a8b98b5a2a3523ae987bb320dcd48f2e7e2f2fbf",
+        "size": 6361
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/AutoMixRegistry.js",
+        "role": "script",
+        "sha256": "481a71b2efc017da1e9f2d5c275d82bcf5cb94dc020b2cf60b6a7dd7c921f622",
+        "size": 28445
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/CrossfadeController.js",
+        "role": "script",
+        "sha256": "2fa3138a9002b16e47aeaae37b136143216d4397cbfbc739b529b348c4f5bcb4",
+        "size": 77676
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/DuckingController.js",
+        "role": "script",
+        "sha256": "a917114d46f6990a9b3c209720c05b80eb628d58be421f81effa53296de494a6",
+        "size": 8109
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/FadeTransformer.js",
+        "role": "script",
+        "sha256": "511aa250332c982f714ddfe0080d722ed64a1c01f332da6650eb863c8fcdb852",
+        "size": 7322
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/Float32AudioMixer.js",
+        "role": "script",
+        "sha256": "a5e3cbfd98fc80bf57bd67808d2a2852c07ee6804cca9d4c9d6f372a456afb8f",
+        "size": 2973
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/FlowController.js",
+        "role": "script",
+        "sha256": "45fe883281204bf3ff7b9813662506decabd01babdb83e2ee5bf6a5dba6499ef",
+        "size": 10762
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/IncrementalAnalysisEngine.js",
+        "role": "script",
+        "sha256": "2acae15ea19be50d180cc51cdf8793200927d4a0dfe8463ca9c645bc0cce07ad",
+        "size": 15732
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/LoudnessNormalizer.js",
+        "role": "script",
+        "sha256": "5334d58590ba19c30d9badad0ab0af74fe3d04f0db54ecbb5a5b0b6dab3c70b7",
+        "size": 9331
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/MusicalAnalyzer.js",
+        "role": "script",
+        "sha256": "17c437e33354e205bb02bbc98863e52c4c7fab58374a1be245938ba1df9da207",
+        "size": 65672
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/ProgressiveAudioReader.js",
+        "role": "script",
+        "sha256": "29fb5e148eeb0c9015ee71e64abc9aa7b999745cd6e34d51b9b8d01fce958bf2",
+        "size": 13163
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/ProtectedAudioTransforms.js",
+        "role": "script",
+        "sha256": "4c60bcbbdc1937cf1bbb08423a207970260e1e36f06d4cc23b2210b0d44fdd7f",
+        "size": 4112
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/ScratchTransformer.js",
+        "role": "script",
+        "sha256": "a7dc788e89a177ed5f4f20fac63f7bd8a05d04b0abd2d44d7eee39fcbf905895",
+        "size": 9772
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/SilenceDetector.js",
+        "role": "script",
+        "sha256": "f69e4b16a7b0b6be3042aac6ebcdf097bb3f9a5abb725d4e83a632d38bf1db00",
+        "size": 2493
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/TapeTransformer.js",
+        "role": "script",
+        "sha256": "ec8f6162000f0612b2e7d59e604927261ed59d247e5f68bcf343194850a11efc",
+        "size": 7497
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/TruePeakLookaheadLimiter.js",
+        "role": "script",
+        "sha256": "c968c29bdab837b63a31ff4dea9db51027411b9cfc7eee651f6a37375d02224d",
+        "size": 14667
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/VolumeTransformer.js",
+        "role": "script",
+        "sha256": "6afc2f9b38ce3e11773f4c6f638595f7dfc9d69d95fd88dc484bd299239bc74a",
+        "size": 11916
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/analysisDelegation.js",
+        "role": "script",
+        "sha256": "00ce199909b16c6e07345bdbc9a1beaf0a0aae107298b6de1a292d7f1b48f08b",
+        "size": 1367
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/audioContract.js",
+        "role": "script",
+        "sha256": "41b2538090f47552244a9ed8a5215d4006c3a0a1084e09846e2dff261dc4bff3",
+        "size": 12639
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/filtersManager.js",
+        "role": "script",
+        "sha256": "c8da71f2cccded3d75e379d7ff17a209a643163d8d7c8e873c49281c706399ed",
+        "size": 12404
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/float32Pcm.js",
+        "role": "script",
+        "sha256": "30983b6053a6e6f3be5a909363119eec24be69c599a974e3ce6efdeb0acb2aa3",
+        "size": 3203
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/mp4Ranges.js",
+        "role": "script",
+        "sha256": "72777bc6178945bbce47cad80a6094d9b505b6e29150cc55985c080255324a95",
+        "size": 4860
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/processing/streamProcessor.js",
+        "role": "script",
+        "sha256": "15c0eab6c6983ba6946badff8e39bf890a8fc9c86f8be4dd8492f687eae6b05a",
+        "size": 99890
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/streamTransport.js",
+        "role": "script",
+        "sha256": "e7d0f9eee21402831fcb3710c6b6d134460c77d8fa8efabea12decb1e9996fd6",
+        "size": 54183
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/streamTransportRouter.js",
+        "role": "script",
+        "sha256": "5393df0438b671eea227068c17bc87a436968f22ce87f890c98f515d105e30c7",
+        "size": 8311
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/structs/BufferPool.js",
+        "role": "script",
+        "sha256": "5276d3c2c7069a28d18d906bc862e9985666ed8a576df3ee35df0643cdc06a0c",
+        "size": 7537
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/playback/structs/RingBuffer.js",
+        "role": "script",
+        "sha256": "ef5b0e1770625c6fb54013ad7b9ca9ee4c77adde9b5398965db5d0bd264b5bc0",
+        "size": 6038
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/bunResponse.js",
+        "role": "script",
+        "sha256": "a6d0d8c9aba959db65e47c02de2c1e87cdb0ce0a1e7f8ea6330cd6bacfe307fe",
+        "size": 7435
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/bunResponse.test.js",
+        "role": "script",
+        "sha256": "7e646f7f5ccfddd8d363e60b4470292737c14a930f3c0cf19e28fc75f366178d",
+        "size": 1858
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/bunServer.js",
+        "role": "script",
+        "sha256": "57f23f4da946ecdf6ba25aa2b56d7e76067e83634dc132f13d0467e1aedc348e",
+        "size": 24144
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/bunServer.test.js",
+        "role": "script",
+        "sha256": "953b642608f8fc47b74663ecf5b9c9b953613a7bdd952a24862c673cc593b3a5",
+        "size": 4408
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/clientIsolation.test.js",
+        "role": "script",
+        "sha256": "f57244bd6b935100cfb5f5c3eaa9ca2904ed4095a340ab6b851e57167855c771",
+        "size": 7043
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/httpServer.js",
+        "role": "script",
+        "sha256": "fe3dc78bba37ed9926bdf73ca8a0f802c92803e99244f5391c0906e8bed60bdc",
+        "size": 3502
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/loaders.js",
+        "role": "script",
+        "sha256": "78973b7348f8ae50b107bbd369d7253bb9ad0ee21045b599e2e2061c12d554db",
+        "size": 1370
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/serverMonitor.js",
+        "role": "script",
+        "sha256": "ea55bb9daffd1af45400e0fd5882af3aed4f0787bd505d3b6c526c0ce4f338da",
+        "size": 6774
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/socketRelease.js",
+        "role": "script",
+        "sha256": "50e15a5aa86129708c8720cc666e63a684667d0cacf02884ac8ba25424bae4d4",
+        "size": 1696
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/wsRouter.js",
+        "role": "script",
+        "sha256": "4870923b571561aa2eca16b7673026810ed40a34191fb8db0532e65aa5db7064",
+        "size": 11631
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/server/wsSession.js",
+        "role": "script",
+        "sha256": "25001f9f23d02b8ecbfb72df3fb6a464bd4a5e63deae8fb7f8b7d2e243be5c8e",
+        "size": 6175
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/amazonmusic.js",
+        "role": "script",
+        "sha256": "f4a3faee3592a856674d4fc494778fd4eae4a01fc6716481320670687ec29d25",
+        "size": 25564
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/anghami.js",
+        "role": "script",
+        "sha256": "797b95a7e97fe8ced0e9fb2e185adcabb1281c07e8ce2d356ab8e7c90a2492b3",
+        "size": 28121
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/applemusic.js",
+        "role": "script",
+        "sha256": "9942f5be00a90d8041ef6933a0eeedf5eec4a35606fa29d45e2b9eccb0101086",
+        "size": 25384
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/audiomack.js",
+        "role": "script",
+        "sha256": "5143c917cfaa4d1ad6cc40d74fbd3159ad5cb76cd6ee3819e2bb0375a93612ac",
+        "size": 27050
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/audius.js",
+        "role": "script",
+        "sha256": "caa7541f0738a72244c32496bec9da2af6c2024e71a25dcbba264479117ec3aa",
+        "size": 27523
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/bandcamp.js",
+        "role": "script",
+        "sha256": "efad55d991bf8afbb43c5e7f62e23be4144914e082781874f907f3843ad06dff",
+        "size": 35669
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/bilibili.js",
+        "role": "script",
+        "sha256": "3842fff8c63f1573f643561ed41bd7c2b8290b342da60dcfb481cf2a2d71ee38",
+        "size": 59717
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/bluesky.js",
+        "role": "script",
+        "sha256": "68fb7e1224f6ac984ac8639b8f8fe8abcb5e7519dd488d55c73e4564085fe5c5",
+        "size": 22376
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/chzzk.js",
+        "role": "script",
+        "sha256": "964eeac52ea0dca50907f46760d087b2f9a4d9be3cab76fb25452fc9a9161dd0",
+        "size": 21788
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/deezer.js",
+        "role": "script",
+        "sha256": "c5ce799153557ab8079f7f65d39412303a2d912f2577ec9086fcf9994b4f592c",
+        "size": 64066
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/eternalbox.js",
+        "role": "script",
+        "sha256": "45acba1eef6d79aaa3bdd4b1416d5126e607c31e7e9e7c4179ab940f5e177c4a",
+        "size": 46221
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/flowery.js",
+        "role": "script",
+        "sha256": "a251e5c53d7d38d587476c6e9dc3d273122ade5166538e163651807659694fa6",
+        "size": 22062
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/gaana.js",
+        "role": "script",
+        "sha256": "27c12ea3ba90889c0b6d695f3eb8ff79deb90c7593b0c3835413c6d0790e15bb",
+        "size": 53749
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/genius.js",
+        "role": "script",
+        "sha256": "580476a6851a1e2a72c1e2958553283fdd082c4d24ae3e8740a0df961b32127e",
+        "size": 29253
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/google-tts.js",
+        "role": "script",
+        "sha256": "4b3c673c6079dcfe22da89892aa588950b91c067d23fef41392a1bd1cdb4d56e",
+        "size": 11683
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/googledrive.js",
+        "role": "script",
+        "sha256": "1afbbe2301c30cb856df87480c8e1bfecdde941155cd396911d42685e098becf",
+        "size": 32165
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/http.js",
+        "role": "script",
+        "sha256": "2977c19afb851dac8ab8ed24fac48049868bee1464d2a1b6b75ded62c4b35884",
+        "size": 26053
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/iheartradio.js",
+        "role": "script",
+        "sha256": "4f5d11e08ddea943ba254140bb8efe334aa26ee37e808b070c83d98ef7acb190",
+        "size": 24718
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/instagram.js",
+        "role": "script",
+        "sha256": "606f2ff703acf2e1706688e1f666c911ac784f5f9cd9b01f5768ce1465e80c7a",
+        "size": 54727
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/jiosaavn.js",
+        "role": "script",
+        "sha256": "6911541c644bee362acbcece81a013763c0504b42ba7b15155806ddb738a6b93",
+        "size": 25995
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/kwai.js",
+        "role": "script",
+        "sha256": "c69f50081ce9131b1be974141a28b15e30a53efc93aa4950983b2cf88fb4eaa1",
+        "size": 16948
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/lastfm.js",
+        "role": "script",
+        "sha256": "d3bec6d647d8f4c1d3b08d90b0829e9d5f550940b36de69a9924f0db2b537cd9",
+        "size": 27026
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/lazypytts.js",
+        "role": "script",
+        "sha256": "8ef483cffe5118e559901d49822faefd6814573ec22e7152053281f3d460a88d",
+        "size": 24164
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/letrasmus.js",
+        "role": "script",
+        "sha256": "3508dc46a7ff33cb408640b9a2b8894d31eede454174d51d2830465bfed34555",
+        "size": 28720
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/local.js",
+        "role": "script",
+        "sha256": "5c5935f447419498f272e60149422c0741025371c5415baf6734648a0f724400",
+        "size": 19885
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/mixcloud.js",
+        "role": "script",
+        "sha256": "9365447c0defb34a9c20f6d285f04711619c97d3905bb0903af5c34fcbb22995",
+        "size": 23457
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/monochrome.js",
+        "role": "script",
+        "sha256": "6750464ad7e19926c824240cc70d019f6460a61c543fd47f64548a9467c3c48e",
+        "size": 41378
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/netease.js",
+        "role": "script",
+        "sha256": "d23e6d3eec89a8f718c5186370d0a929de9fab3bbc3780b3f4b6badd5f496edd",
+        "size": 31719
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/newgrounds.js",
+        "role": "script",
+        "sha256": "dec82191f35948c2ebb778188ed88853b823a62d1a7495776d6feccc0d746be0",
+        "size": 13122
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/nicovideo.js",
+        "role": "script",
+        "sha256": "89d5de3831d69146585276bc228d700bb8b01b9fac489a922d0391e2f3fa2f61",
+        "size": 22034
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/pandora.js",
+        "role": "script",
+        "sha256": "beaf677745350ebdf35901de7b2447bdf7f8cc05c896755c2dad03d20f5c759d",
+        "size": 36469
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/pinterest.js",
+        "role": "script",
+        "sha256": "c82abf577a7f01d9fdd12c8139fcaac912b19966a04927461304ba79cb188647",
+        "size": 21264
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/pipertts.js",
+        "role": "script",
+        "sha256": "2661f70b670cb1d1f75fac60f90ad0383847ce06b01d7f044a538e5ea18d8ca8",
+        "size": 11246
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/qobuz.js",
+        "role": "script",
+        "sha256": "f37b4d2e08f57054715e6f537f146c7dde0684ccf71121b5a15617083e4f8e30",
+        "size": 32676
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/qqmusic.js",
+        "role": "script",
+        "sha256": "270d3003afa0c39de4cb37f8f0254169262b7f8dc55c622198f90a6f24b9a790",
+        "size": 31150
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/reddit.js",
+        "role": "script",
+        "sha256": "cb6affd1acef1acd4e9420a1b9115bd0eb4ba469b5ea9d74b5aa48076ae05a08",
+        "size": 15142
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/rss.js",
+        "role": "script",
+        "sha256": "2056109f35d4222a02a220716bcd8f7511d0dade054eb240fe19949d7b9f043d",
+        "size": 12731
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/shazam.js",
+        "role": "script",
+        "sha256": "1c8723711c16d829a8ba0ba99f2e7750f54d0e1da08641be19db40edf4dc2ac8",
+        "size": 25916
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/songlink.js",
+        "role": "script",
+        "sha256": "ef65fa0f9633a8dae82e0c1b7ee516f25d2d5dbb1fbe34295f4dc0c3756af056",
+        "size": 31123
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/soundcloud.js",
+        "role": "script",
+        "sha256": "2f9c101551405f9a5148f424872c6f75e51006f7357f5dfba7b5b3b4249c5d16",
+        "size": 57627
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/spotify.js",
+        "role": "script",
+        "sha256": "cafc84e4c38ff361ba65c9c80cd0738a843463265d2f02143ee308bb9c5f2ada",
+        "size": 114569
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/telegram.js",
+        "role": "script",
+        "sha256": "178f8418b8d2b8690f09468102d91b7594be3c4f29c53f56b3bc3091149bf0f0",
+        "size": 17086
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/tidal.js",
+        "role": "script",
+        "sha256": "af577e3d64fd9c3f6b071dede5320402011f8cb74518ba98486ac64b0d3ee704",
+        "size": 34189
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/tiktok.js",
+        "role": "script",
+        "sha256": "299bb1d6832a01a7b0cc46d4d7359e4d56527c48eba430a56282fabf8ba9da3c",
+        "size": 13554
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/tumblr.js",
+        "role": "script",
+        "sha256": "77b01ba3db474deb699f291598f1a2c449466de304d5d63b59e51bbf5a3aeab6",
+        "size": 11333
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/twitch.js",
+        "role": "script",
+        "sha256": "08af5ddc895e3e5e93ad5a9ed3824163e44bb766847de37eb3d41b96dd9e49ee",
+        "size": 28952
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/twitter.js",
+        "role": "script",
+        "sha256": "3c184f13ba111c7603960c5755c7e9cf8a8c5bb612f86f4fefd4cb85c9ff9a25",
+        "size": 39759
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/vimeo.js",
+        "role": "script",
+        "sha256": "1aa3a8492f56432875bcbd8998402b2f3218b191fc15bfbed103b3f3c1064071",
+        "size": 24809
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/vkmusic.js",
+        "role": "script",
+        "sha256": "9a0e13e1e344fecd6479523582ff3c174e7bf60661f41f32f595a43a6f5252bb",
+        "size": 34035
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/yandexmusic.js",
+        "role": "script",
+        "sha256": "2d2413b159e1cc9bd98c797d499208bcfbb2385006740ba4ec2372a73108ec6a",
+        "size": 47355
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/CipherManager.js",
+        "role": "script",
+        "sha256": "0b5bff49352ccb4237693f2a07b1ef2fa8536188258f281a036520d831b2eaa4",
+        "size": 21044
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/LiveChat.js",
+        "role": "script",
+        "sha256": "9d262dd1bb561f308084c97c005b8d4b3473164f676a07d1f81fccbf72ce84d1",
+        "size": 10145
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/OAuth.js",
+        "role": "script",
+        "sha256": "b01292579ca3f1f9095f32cc99a6057b8e0765f5c4d65edd85c81cfc56a60d32",
+        "size": 14920
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/YouTube.js",
+        "role": "script",
+        "sha256": "fa26e19b9e04797a5ed204b866b462e1b86a088b9cb4858c899b8c600a2179c2",
+        "size": 163552
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/Android.js",
+        "role": "script",
+        "sha256": "a0086b585eb18fbd4d6aeb35d260fee8fb82f8a39d3aa52f4526d2a5059e6fc0",
+        "size": 18085
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/AndroidVR.js",
+        "role": "script",
+        "sha256": "7f49b5fe7cea38ef5b86b34c878fb64923d9c3f55ae723324872f4487cdde1a2",
+        "size": 12241
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/IOS.js",
+        "role": "script",
+        "sha256": "4f60fdf854192e9956b6c4bcd78fc8710ae8a7d79dc0b4858e2079a77630c91a",
+        "size": 8682
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/IOSProducer.js",
+        "role": "script",
+        "sha256": "972febb2d3e8c550c7b0f67d375c7d735b1aca0ef501a95045e43788f480788e",
+        "size": 1995
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/Music.js",
+        "role": "script",
+        "sha256": "71eef5ccbb9822b027d99a72a4a7f406c07179789487d61b8cac53a7aa3c1353",
+        "size": 10082
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/TV.js",
+        "role": "script",
+        "sha256": "fec849e0d050ee138e27f114828e37ffe22057605d00fe17965cc04fd42f444a",
+        "size": 8931
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/TVCast.js",
+        "role": "script",
+        "sha256": "1731f959b15e857391bcce1dc7b86e720131f803cbb6e581e72340c563746161",
+        "size": 8241
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/TVEmbedded.js",
+        "role": "script",
+        "sha256": "3766bc4faadc3c207962a11df1c7dd48313c14526069e5214646839136e6c019",
+        "size": 9319
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/TV_downgraded.js",
+        "role": "script",
+        "sha256": "d930b1a38954a378894769709a573fa28346daf24964f839c9fc6c8c7b440a7e",
+        "size": 9009
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/Web.js",
+        "role": "script",
+        "sha256": "8dddfcfd42cd0c0e035feffe3ff520361e5f4ffdda31c1e728fa0428158e5569",
+        "size": 21204
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/WebEmbedded.js",
+        "role": "script",
+        "sha256": "fd188aa906de7a9d8df91fdb63fe58de20032a32e3a14fd1ca3da4ff7b3459d2",
+        "size": 15763
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/WebParentTools.js",
+        "role": "script",
+        "sha256": "58de9b282f3bd5d9d894297af370a8e434f62d42a27c7e7e786f414f7cb3c134",
+        "size": 6970
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/Web_Remix.js",
+        "role": "script",
+        "sha256": "99e5e4742dba6dc3903412a5b3556b3afa5d2c501f6615b804ef8565f1b96f1d",
+        "size": 10119
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/clients/visionOs.js",
+        "role": "script",
+        "sha256": "4b88f31bcf51e7a2bfa8836a5d84a44c9d026ba4e61fda7fd5d6897198bdb776",
+        "size": 12449
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/common.js",
+        "role": "script",
+        "sha256": "0d552453d2d52087afe3c2ab468b593baaf873f83c09857458934242422f6e06",
+        "size": 103489
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/playlistMeta.js",
+        "role": "script",
+        "sha256": "da467db5cb1027f3b934107ea57cbe593b2b5f4beb2aafc428c80f7bc7179ade",
+        "size": 7313
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/sabr/nativeDOM.js",
+        "role": "script",
+        "sha256": "864acda5892c338ce17d33926a3fc2fedf78897b5a1dbb898a630a0dc787fe96",
+        "size": 39919
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/sabr/potoken.js",
+        "role": "script",
+        "sha256": "91e4eb1aa0e272d20083cf687cfec1dd553cea199f78a9c384f0791f9cabf202",
+        "size": 30018
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/sabr/protor.js",
+        "role": "script",
+        "sha256": "6bd4493da08fde3c2df62915997db1b0e91f33025f84f2950bde917da165b484",
+        "size": 27485
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/youtube/sabr/sabr.js",
+        "role": "script",
+        "sha256": "90afd364e6a6d6f0c53876770f32fe59b77ff2a400d7d1eed3dc848dd95a119d",
+        "size": 86441
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/sources/zingmp3.js",
+        "role": "script",
+        "sha256": "a178b072d726e4bc2c27506fafb58ae4f263d57f0c6aa8735f9546dc639029ac",
+        "size": 22472
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/admission/admission.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/api.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/dosProtection.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/hls.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/loadTracks.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/rateLimit.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/routeplanner.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/api/stats.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/config/config.types.js",
+        "role": "script",
+        "sha256": "e4af01db60eeb8db8b26f99d8cd3fc58af96b3712ede5c8976e9525fd3ea3d40",
+        "size": 1756
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/index.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/lyrics/bilibili.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/lyrics/deezer.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/lyrics/letrasmus.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/lyrics/musixmatch.types.js",
+        "role": "script",
+        "sha256": "747ff7ce9f281319352e96a7ddecf4d527418de1308c2719c57d150cdc43f497",
+        "size": 113
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/lyrics/yandexmusic.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/lyrics/youtube.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/meanings/letrasmus.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/meanings/meaning.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/meanings/wikipedia.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/modules/credential.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/modules/googleTranslate.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/modules/lyricsAligner.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/modules/spotifyAuth.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/modules/spotifyCanvas.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/dash.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/demuxer.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/ducking.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/filters.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/group.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/hls.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/hlsServer.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/opus.types.js",
+        "role": "script",
+        "sha256": "98aace53819a53083c5aca7b65b9bd16b654af83fd6cf4b841bf436b82209f19",
+        "size": 248
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/player.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/processing.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/progressiveAnalysis.types.js",
+        "role": "script",
+        "sha256": "3a4d8c2d366494e4ae0ccd30b27fd2f5ed9daaf56700ddad169e5cb5520a2d59",
+        "size": 3228
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/streamProcessor.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/playback/trackCache.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/shared.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/anghami.types.js",
+        "role": "script",
+        "sha256": "042ef5a4c80a734730d3baece4bf110802252c890c911af27c14528e23cb067f",
+        "size": 100
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/applemusic.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/audius.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/bandcamp.types.js",
+        "role": "script",
+        "sha256": "e0f3a373da376562d83f27c828dd9aa3382b76462f985a74cab73c64ed068c4f",
+        "size": 111
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/bilibili.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/chzzk.types.js",
+        "role": "script",
+        "sha256": "999d618ee9c6e4732eb5dc915d2439ea710cdfa8f883a2ab34ff0f5c2c465041",
+        "size": 135
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/eternalbox.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/gaana.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/http.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/instagram.types.js",
+        "role": "script",
+        "sha256": "33a5cca322df17648263f93355e7fee1c17846f6ec7cf1dbedd7aaf88d20f97c",
+        "size": 249
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/jiosaavn.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/mixcloud.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/monochrome.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/netease.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/pandora.types.js",
+        "role": "script",
+        "sha256": "3621bee49356a63810979ab91d6685016ca00013d4746299f7617c0f984331b0",
+        "size": 100
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/qqmusic.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/sabr.types.js",
+        "role": "script",
+        "sha256": "df0c0985e05255fdd55931f0376d3c00c3238a0a1e23b298fa016ff399f2cdfd",
+        "size": 762
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/soundcloud.types.js",
+        "role": "script",
+        "sha256": "c21c34ef2197434ae8fc0079bf0a5718f24ea97ede18f3f4189eb856ba78debe",
+        "size": 926
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/source.types.js",
+        "role": "script",
+        "sha256": "0b61d9dee00d8de3b90f7bace1ccbacac1ad11d4fb735338af40570b25215dec",
+        "size": 998
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/sourceHealth.types.js",
+        "role": "script",
+        "sha256": "f7c98b005df5cfacc5e72c0cd44dc314b01c2d87baed1f6d17672e81496ae241",
+        "size": 135
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/spotify.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/test.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/tumblr.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/twitch.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/vimeo.types.js",
+        "role": "script",
+        "sha256": "5568261254b0efb8c8a23d8ee8b6ed23ddbf02ace34c84bd33f3250a28e608bb",
+        "size": 252
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/vkmusic.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/yandexmusic.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/youtube.types.js",
+        "role": "script",
+        "sha256": "614a61cc25423aabb36605ddd874b32553f1ae40703e1c839502aa3f6e43eda7",
+        "size": 373
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/youtubeClient.types.js",
+        "role": "script",
+        "sha256": "fffa698149fa70ae3c939fbd0602530d55b3112c290b4d3ee838e1c0fd632275",
+        "size": 251
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/sources/zingmp3.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/updater.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/utils.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/voice/connection.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/voice/voice.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/typings/workers/worker.types.js",
+        "role": "script",
+        "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+        "size": 11
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/utils.getBestMatch.test.js",
+        "role": "script",
+        "sha256": "c2d7e5ebf2055e2c9a03c134da6d1688fd7f4bbd0a50ab9220ba09a755fd950b",
+        "size": 4138
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/utils.js",
+        "role": "script",
+        "sha256": "ed0527075fb93416cf6584a73b399095ec103c0029d02c9972fff806b9d990d1",
+        "size": 114476
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/utils/clientAddress.js",
+        "role": "script",
+        "sha256": "dc9bd8dadac32428b6da8143bea6f47cd24e283f1f7dab08424c475c2a7e323f",
+        "size": 5058
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/utils/clientAddress.test.js",
+        "role": "script",
+        "sha256": "b1c9c7ad883ef09bd463f0b4f473b3f40a7b9e43222f515e64009e757afb55c9",
+        "size": 4576
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/utils/playlistNormalizer.js",
+        "role": "script",
+        "sha256": "e85bfe10a1ebd23e8a7ddb986157708b404c627e5c1af545ba291371f2d4f159",
+        "size": 16593
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/utils/sanitizer.js",
+        "role": "script",
+        "sha256": "97f3f20f5d0727f868f50e0536c5e2d3afde044cc35408ee7041ca1bd1dc29b9",
+        "size": 10351
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/validators.js",
+        "role": "script",
+        "sha256": "87bd5f94ae0351822e4463aacb890c6afcefac59be94558c8fcbd3c07789e75d",
+        "size": 115
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/voice/voiceFrames.js",
+        "role": "script",
+        "sha256": "507962475b28319903bc48d13e541b4344864d1d255f05c9b57903cf25234b92",
+        "size": 3837
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/voice/voiceRelay.js",
+        "role": "script",
+        "sha256": "dd077c75c1c29b585fc1597566a3b00be60280a7c6656e4522670c57cb183212",
+        "size": 7095
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/workers/headQueue.js",
+        "role": "script",
+        "sha256": "a4e165f3e43bf577247ce150193e8c33d73f95eb20b1f73a9a35857dbb1da544",
+        "size": 921
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/workers/main.js",
+        "role": "script",
+        "sha256": "b9dd2bc33872bb581774a834d4e48076b2bdb9c59891b1ce4c115b186e1718d9",
+        "size": 75787
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/workers/source.js",
+        "role": "script",
+        "sha256": "06438e1d71e6107828e54bc5e801d40bd7ffc8cc60b8a8408c31068b9d1b9310",
+        "size": 55311
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/workers/sourceAnalysis.js",
+        "role": "script",
+        "sha256": "de441f4a9d13420764e9ff3bcc809f9753f44c863c2498d934cbb4bc2416e4cf",
+        "size": 1104
+      },
+      {
+        "depth": 0,
+        "kind": "javascript",
+        "path": "src/workers/streamFinalizer.js",
+        "role": "script",
+        "sha256": "8a8b7b232fd34f65ce3148c7c5d4b44859703a027ddb58f78f9455fc29631484",
+        "size": 796
+      }
+    ],
+    "entries_total": 392,
+    "files": 347,
+    "hashed_bytes": 4851295,
+    "path": "/home/nickfury6023/.hermes/profiles/devops/cache/scratch/bench/nodelink/dist",
+    "root": "dist",
+    "root_kind": "directory",
+    "truncated": false,
+    "unopened_nested": 0
+  },
+  "summary": "dist (directory) holds 347 files in 392 entries; 0 nested container(s).",
+  "confidence": "observed",
+  "authority": "original-files",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "linux-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "no_disk_images",
+      "message": "Disk images (DMG), installers (PKG/MSI) and compressed tarballs are listed as single files, not opened."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 392,
+    "total": 392
+  },
+  "locations": [
+    {
+      "kind": "path",
+      "value": "/home/nickfury6023/.hermes/profiles/devops/cache/scratch/bench/nodelink/dist"
+    }
+  ],
+  "links": []
+}

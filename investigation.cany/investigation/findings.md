@@ -1,0 +1,4 @@
+# Findings
+
+- **fnd_1** Observed: the shipped Lavalink 4.2.2 artifact is a 100.6 MB Spring Boot JAR with 163 Java 17 classes and 133 nested jars, launching lavalink.server.Launcher. NEXORA's Rust binary therefore replaces a Java runtime plus this dependency tree, which is consistent with the low-RAM goal. (Seen it; evidence: ev_8cd7e3cbc2f73e27c768c3dd8bbcca461b48755d1afa7d4fe77364238373455b)
+- **fnd_2** Observed: the shipped NodeLink 3.10 dist is a 347-file JavaScript tree (346 JS + 1 JSON across 45 directories), i.e. a full Node runtime dependency surface. NEXORA’s single Rust binary plus its low-RAM profile removes that runtime surface while keeping Lavalink-style /nexora routes and a native /api/v1 surface. (Seen it; evidence: ev_94ae2099edf71a25d5f55242d4c09f859a3f8189f19b6265a264206c37074352)

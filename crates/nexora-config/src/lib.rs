@@ -56,6 +56,35 @@ where
             .map_err(|_| NexoraError::service("cannot secure the private config directory"))?;
     }
     let path = dir.join("credential");
+    // Reuse a stored credential before touching the CSPRNG: a valid credential
+    // must keep working even when the sandbox has no entropy available.
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.file_type().is_file() => {
+            return Err(NexoraError::config(
+                "the credential path is not a regular file",
+            ));
+        }
+        Ok(_) => {
+            let stored = fs::read_to_string(&path)
+                .map_err(|_| NexoraError::service("cannot read the stored credential"))?;
+            let stored = stored.trim();
+            if !is_valid_generated_credential(stored) {
+                return Err(NexoraError::config(
+                    "the stored credential is not a valid generated credential",
+                ));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+                    .map_err(|_| NexoraError::service("cannot secure the stored credential"))?;
+            }
+            return Ok((stored.to_owned(), path));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(NexoraError::service("cannot inspect the stored credential")),
+    }
+
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)
         .map_err(|_| NexoraError::service("cannot generate a secure credential"))?;
@@ -70,30 +99,15 @@ where
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    match options.open(&path) {
-        Ok(mut file) => {
-            use std::io::Write;
-            file.write_all(password.as_bytes())
-                .map_err(|_| NexoraError::service("cannot store the generated credential"))?;
-            file.sync_all()
-                .map_err(|_| NexoraError::service("cannot flush the generated credential"))?;
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            let stored = fs::read_to_string(&path)
-                .map_err(|_| NexoraError::service("cannot read the stored credential"))?;
-            let stored = stored.trim();
-            if !is_valid_generated_credential(stored) {
-                return Err(NexoraError::config(
-                    "the stored credential is not a valid generated credential",
-                ));
-            }
-            return Ok((stored.to_owned(), path));
-        }
-        Err(_) => {
-            return Err(NexoraError::service(
-                "cannot create the generated credential",
-            ));
-        }
+    let mut file = options
+        .open(&path)
+        .map_err(|_| NexoraError::service("cannot create the generated credential"))?;
+    {
+        use std::io::Write;
+        file.write_all(password.as_bytes())
+            .map_err(|_| NexoraError::service("cannot store the generated credential"))?;
+        file.sync_all()
+            .map_err(|_| NexoraError::service("cannot flush the generated credential"))?;
     }
     Ok((password, path))
 }
@@ -542,6 +556,34 @@ mod tests {
             assert_eq!(mode, 0o600, "credential must be created owner-only");
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn existing_credential_is_secured_when_read() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir = std::env::temp_dir().join(format!(
+                "nexora-cred-perm-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            fs::create_dir_all(&dir).unwrap();
+            let (password, path) =
+                super::generate_first_run_credential(|| Some(dir.clone())).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+            let (reused, _) = super::generate_first_run_credential(|| Some(dir.clone())).unwrap();
+            assert_eq!(reused, password);
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(
+                mode, 0o600,
+                "an existing credential must be secured on read"
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

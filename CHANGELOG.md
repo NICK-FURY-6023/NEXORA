@@ -4,6 +4,23 @@ All notable changes to NEXORA are documented here.
 
 ## [Unreleased]
 
+### Added - one-command run experience
+
+- `QUICKSTART.md`: plain-language, copy-paste guide for running Nexora without
+  code — Rust install, one command to start, health/password checks, a real
+  local-audio test, Lavalink/NodeLink connection table, low-RAM knobs, Docker
+  option and troubleshooting. Linked from the top of `README.md`.
+- `scripts/nexora-start.sh`: builds the release binary when missing, creates a
+  private first-run password, applies `deploy/nexora.lowram.toml`, starts the
+  server with session snapshots, and picks a free internal gRPC port when the
+  usual one is held by an older process. Verified end to end with a live server
+  and a generated WAV.
+- `deploy/nexora.lowram.toml`: 2 engine workers, 32 sessions, cache off.
+- `examples/bot_poc.py` now targets port 8080 and sends the saved password as a
+  bearer token, so the documented first test works with authentication on.
+- `/data/` is ignored so the generated password and session snapshots are never
+  committed.
+
 ### Fixed - source download hardening and credential permissions
 
 - `download_source_to_temp` no longer uses a bare `reqwest::get` with
@@ -16,7 +33,15 @@ All notable changes to NEXORA are documented here.
   mode 0600 at creation, propagates permission failures, and rejects a
   pre-existing credential that is not a valid generated value.
 - Five regression tests cover redirect rejection, the size cap, guard cleanup,
-  weak-credential rejection and owner-only file mode.
+  weak-credential rejection and owner-only file mode. Review follow-up: the
+  source URL validator now also blocks IPv6 unique-local, link-local and
+  IPv4-mapped link-local literals; redirect policy and cap are exercised through
+  the real download path with a pinned local HTTP server. A stored credential is
+  reused (and re-securing on unix) before any CSPRNG call, so a valid credential
+  survives an entropy outage.
+- Breaking API change: `download_source_to_temp` now returns `TempMedia` instead
+  of `PathBuf` so the temporary file is owned and removed on every exit path.
+  Out-of-tree callers must use `TempMedia::path()` and keep the guard alive.
 
 ### Added - end-to-end audio WebSocket proof
 

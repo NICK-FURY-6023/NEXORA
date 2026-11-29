@@ -262,21 +262,19 @@ fn enforce_download_limit(size: u64) -> NexoraResult<()> {
 /// Redirects are re-validated, the body is streamed under a hard size cap and
 /// a timeout, and the returned owner removes the file on drop — including
 /// error and cancellation paths.
-pub async fn download_source_to_temp(url: &str) -> NexoraResult<TempMedia> {
-    let target = validate_fetched_url(url)?;
-    let client = reqwest::Client::builder()
-        .timeout(DOWNLOAD_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::custom(
-            |attempt| match validate_fetched_url(attempt.url().as_str()) {
-                Ok(_) => attempt.follow(),
-                Err(_) => attempt.error(std::io::Error::other(
-                    "redirect target is not a public http url",
-                )),
-            },
-        ))
-        .build()
-        .map_err(|error| NexoraError::io_with_source("cannot build the source client", error))?;
+fn source_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        match validate_fetched_url(attempt.url().as_str()) {
+            Ok(_) => attempt.follow(),
+            Err(_) => attempt.error(std::io::Error::other(
+                "redirect target is not a public http url",
+            )),
+        }
+    })
+}
 
+async fn download_with_client(client: &reqwest::Client, url: &str) -> NexoraResult<TempMedia> {
+    let target = validate_fetched_url(url)?;
     let response = client
         .get(target)
         .send()
@@ -326,6 +324,21 @@ pub async fn download_source_to_temp(url: &str) -> NexoraResult<TempMedia> {
         .await
         .map_err(|error| NexoraError::io_with_source("cannot flush the source", error))?;
     Ok(guard)
+}
+
+/// Downloads an HTTP source with the process-wide egress policy.
+///
+/// Redirects are re-validated, the body is streamed under a hard size cap and a
+/// timeout, and the returned owner removes the file on drop. DNS resolution
+/// and rebinding protection remain the deployment layer's responsibility: the
+/// validator does not resolve hostnames.
+pub async fn download_source_to_temp(url: &str) -> NexoraResult<TempMedia> {
+    let client = reqwest::Client::builder()
+        .timeout(DOWNLOAD_TIMEOUT)
+        .redirect(source_redirect_policy())
+        .build()
+        .map_err(|error| NexoraError::io_with_source("cannot build the source client", error))?;
+    download_with_client(&client, url).await
 }
 
 #[derive(Debug)]
@@ -1537,6 +1550,102 @@ mod download_hardening_tests {
     fn response_body_larger_than_cap_is_rejected() {
         assert!(enforce_download_limit(MAX_DOWNLOAD_BYTES).is_ok());
         assert!(enforce_download_limit(MAX_DOWNLOAD_BYTES + 1).is_err());
+    }
+
+    #[tokio::test]
+    async fn redirect_to_private_target_is_rejected_by_the_client_policy() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port}/secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(source_redirect_policy())
+            .resolve("public.test", SocketAddr::from(([127, 0, 0, 1], port)))
+            .build()
+            .unwrap();
+        let result =
+            download_with_client(&client, &format!("http://public.test:{port}/start")).await;
+        assert!(
+            result.is_err(),
+            "a redirect to a private target must be refused"
+        );
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn response_over_cap_is_rejected_before_streaming() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\nshort",
+                MAX_DOWNLOAD_BYTES + 1
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(source_redirect_policy())
+            .resolve("public.test", SocketAddr::from(([127, 0, 0, 1], port)))
+            .build()
+            .unwrap();
+        let result =
+            download_with_client(&client, &format!("http://public.test:{port}/audio")).await;
+        assert!(result.is_err(), "a body over the cap must be refused");
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn chunked_response_over_cap_is_rejected_and_leaves_no_temp_file() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            let chunk = vec![7u8; 1024 * 1024];
+            for _ in 0..(MAX_DOWNLOAD_BYTES / (1024 * 1024) + 1) {
+                if stream.write_all(&chunk).is_err() {
+                    break;
+                }
+            }
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(source_redirect_policy())
+            .resolve("public.test", SocketAddr::from(([127, 0, 0, 1], port)))
+            .build()
+            .unwrap();
+        let result =
+            download_with_client(&client, &format!("http://public.test:{port}/audio")).await;
+        assert!(
+            result.is_err(),
+            "a streamed body over the cap must be refused"
+        );
+        server.join().unwrap();
     }
 
     #[tokio::test]

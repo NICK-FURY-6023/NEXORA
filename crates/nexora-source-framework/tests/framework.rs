@@ -194,6 +194,23 @@ fn ssrf_validation_rejects_a_smuggled_private_target() {
 }
 
 #[test]
+fn ssrf_validation_rejects_ipv6_internal_targets() {
+    for url in [
+        "http://[fd00::1]/secret",
+        "http://[fe80::1]/secret",
+        "http://[::ffff:169.254.169.254]/secret",
+    ] {
+        assert!(
+            matches!(
+                validate_public_http_url(url),
+                Err(SourceError::InvalidInput)
+            ),
+            "{url} must be rejected"
+        );
+    }
+}
+
+#[test]
 fn local_adapter_rejects_traversal() {
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)

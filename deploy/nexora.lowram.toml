@@ -1,0 +1,27 @@
+# NEXORA — low-RAM, fast-start profile.
+# Used by scripts/nexora-start.sh. Edit this file to change the defaults.
+# Every value here is checked by NexoraConfig::validate() at startup.
+
+[server]
+# 127.0.0.1 = only this computer can connect (safe default).
+# Change to 0.0.0.0 only when a bot on another machine must reach it.
+host = "127.0.0.1"
+port = 8080
+
+[engine]
+# Two workers instead of the default four: enough for a small bot, less RAM.
+worker_threads = 2
+# Lower ceiling means smaller queues and buffers. Raise if you serve many guilds.
+max_sessions = 32
+
+[audio]
+default_codec = "opus"
+sample_rate = 48000
+# Binary Opus streaming stays available through the WebSocket; this flag only
+# controls the extra raw stream helper.
+raw_streaming = false
+
+[cache]
+# Off by default in this profile so memory stays flat between tracks.
+enabled = false
+max_memory_mb = 16
