@@ -1,6 +1,8 @@
+use std::error::Error;
+
 use nexora_audio_types::{AudioCodec, AudioFormat};
 use nexora_protocol::{PlayRequest, SessionEventType};
-use nexora_session::{PlaybackSignal, SessionManager};
+use nexora_session::{PlaybackSignal, QueueFull, SessionManager};
 use tokio::sync::{broadcast, watch};
 
 #[tokio::test]
@@ -216,4 +218,132 @@ async fn queue_does_not_auto_advance_when_empty() {
     assert!(!saw_start);
     let state = manager.get(&session_id).await.unwrap();
     assert_eq!(state.status, "stopped");
+}
+
+#[tokio::test]
+async fn a_third_enqueue_fails_when_queue_capacity_is_two() {
+    let manager = SessionManager::with_queue_capacity(2);
+    let created = manager
+        .create(AudioFormat::new(48_000, 2, AudioCodec::Opus))
+        .await
+        .unwrap();
+    let session_id = nexora_common::SessionId::new(created.session_id.as_str()).unwrap();
+
+    assert_eq!(
+        manager
+            .enqueue(&session_id, nexora_common::TrackId::new("track_0").unwrap())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        manager
+            .enqueue(&session_id, nexora_common::TrackId::new("track_1").unwrap())
+            .await
+            .unwrap(),
+        2
+    );
+
+    let third = nexora_common::TrackId::new("track_2").unwrap();
+    let error = manager
+        .try_enqueue(&session_id, third.clone())
+        .await
+        .unwrap_err();
+    let full = error
+        .source()
+        .and_then(|source| source.downcast_ref::<QueueFull>())
+        .expect("try_enqueue preserves the typed QueueFull");
+    assert_eq!(full.capacity, 2);
+
+    let error = manager.enqueue(&session_id, third).await.unwrap_err();
+    assert!(
+        error
+            .source()
+            .and_then(|source| source.downcast_ref::<QueueFull>())
+            .is_some(),
+        "enqueue preserves the typed QueueFull as its source"
+    );
+
+    // The bounded queue is still FIFO, and popping frees a slot.
+    assert_eq!(
+        manager
+            .pop_next_queued(&session_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        "track_0"
+    );
+    assert_eq!(
+        manager
+            .pop_next_queued(&session_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        "track_1"
+    );
+    assert_eq!(
+        manager
+            .enqueue(&session_id, nexora_common::TrackId::new("track_3").unwrap())
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn events_have_monotonic_sequences_and_a_lagged_subscriber_sees_a_gap() {
+    use nexora_session::{EventRead, EventSubscriber};
+
+    let manager = SessionManager::new();
+    let mut events = EventSubscriber::new(manager.subscribe());
+    let created = manager
+        .create(AudioFormat::new(48_000, 2, AudioCodec::Opus))
+        .await
+        .unwrap();
+    let session_id = nexora_common::SessionId::new(created.session_id.as_str()).unwrap();
+
+    for position in 0..3 {
+        manager.seek(&session_id, position).await.unwrap();
+    }
+    let mut sequences = Vec::new();
+    for _ in 0..4 {
+        match events.recv().await.unwrap() {
+            EventRead::Event(event) => {
+                sequences.push(event.payload["sequence"].as_u64().unwrap());
+            }
+            EventRead::Gap(gap) => panic!("unexpected gap in a caught-up stream: {gap:?}"),
+        }
+    }
+    assert!(
+        sequences.windows(2).all(|pair| pair[1] > pair[0]),
+        "event sequences increase monotonically: {sequences:?}"
+    );
+    assert_eq!(sequences.last().copied(), Some(manager.event_sequence()));
+
+    // Outpace the subscriber so the broadcast receiver falls behind.
+    for position in 0..300 {
+        manager.seek(&session_id, position).await.unwrap();
+    }
+    match events.recv().await.unwrap() {
+        EventRead::Gap(gap) => assert!(gap.missed > 0, "the lag is reported"),
+        EventRead::Event(event) => {
+            panic!(
+                "a lagged subscriber must see a gap, got {:?}",
+                event.event_type
+            )
+        }
+    }
+
+    let mut after = Vec::new();
+    for _ in 0..3 {
+        if let EventRead::Event(event) = events.recv().await.unwrap() {
+            after.push(event.payload["sequence"].as_u64().unwrap());
+        }
+    }
+    assert!(
+        after.windows(2).all(|pair| pair[1] > pair[0]),
+        "sequences resume monotonically after a gap: {after:?}"
+    );
 }

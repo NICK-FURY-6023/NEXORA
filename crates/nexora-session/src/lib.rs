@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,16 +11,23 @@ use nexora_protocol::{
     CreateSessionRequest, CreateSessionResponse, EventEnvelope, PlayRequest, SessionEventType,
     SessionState,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::{RwLock, broadcast, watch};
 use tokio::task::JoinHandle;
 
 pub mod durable;
+pub mod events;
+pub mod limits;
 pub mod nexora;
 
+pub use events::{EVENT_SEQUENCE_KEY, EventGap, EventRead, EventSubscriber, event_sequence};
+pub use limits::{DecoderLimit, DecoderReservation, LimitExceeded, LimitKind, ResourceLimits};
 pub use nexora::{
     NexoraPlayerRecord, NexoraSessionContext, NexoraSessionManager, PLAYER_UPDATE_INTERVAL_SECONDS,
 };
+
+/// Default per-session queue bound used by [`SessionManager::new`].
+pub const DEFAULT_QUEUE_CAPACITY: usize = 1_024;
 
 /// Signals sent from session state to the single active playback task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,13 +94,27 @@ impl PlaybackRegistry {
     }
 }
 
+/// A bounded queue rejected one more track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QueueFull {
+    pub capacity: usize,
+}
+
+impl fmt::Display for QueueFull {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "queue is full at capacity {}", self.capacity)
+    }
+}
+
+impl std::error::Error for QueueFull {}
+
 #[derive(Debug, Clone)]
 struct SessionRecord {
     status: String,
     current_track: Option<TrackId>,
     position_ms: u64,
     volume: u8,
-    queue: Vec<TrackId>,
+    queue: VecDeque<TrackId>,
     output: AudioFormat,
     playback: Option<watch::Sender<PlaybackSignal>>,
     audio_out: Option<broadcast::Sender<OpusFrame>>,
@@ -106,6 +128,10 @@ pub struct SessionManager {
     audio: PlaybackRegistry,
     events: broadcast::Sender<EventEnvelope>,
     counter: AtomicU64,
+    event_sequence: AtomicU64,
+    queue_capacity: usize,
+    limits: std::sync::RwLock<ResourceLimits>,
+    decoders: DecoderLimit,
 }
 
 impl Default for SessionManager {
@@ -116,13 +142,112 @@ impl Default for SessionManager {
 
 impl SessionManager {
     pub fn new() -> Self {
+        Self::with_queue_capacity(DEFAULT_QUEUE_CAPACITY)
+    }
+
+    /// Builds a manager whose per-session queue holds at most `capacity`
+    /// tracks. A zero capacity is clamped to one so a session can still make
+    /// progress; the queue is never unbounded.
+    pub fn with_queue_capacity(capacity: usize) -> Self {
         let (events, _receiver) = broadcast::channel(256);
+        let queue_capacity = capacity.max(1);
+        let limits = ResourceLimits {
+            max_queue_depth: queue_capacity,
+            ..ResourceLimits::default()
+        };
         Self {
             sessions: RwLock::new(HashMap::new()),
             audio: PlaybackRegistry::new(),
             events,
             counter: AtomicU64::new(0),
+            event_sequence: AtomicU64::new(0),
+            queue_capacity,
+            limits: std::sync::RwLock::new(limits),
+            decoders: DecoderLimit::new(limits.max_decoder_instances),
         }
+    }
+
+    /// The number of events emitted so far; the next event uses this + 1.
+    pub fn event_sequence(&self) -> u64 {
+        self.event_sequence.load(Ordering::SeqCst)
+    }
+
+    /// The configured per-session queue bound.
+    pub fn queue_capacity(&self) -> usize {
+        self.queue_capacity
+    }
+
+    /// Replaces the resource bounds. Decoder reservations already handed out
+    /// remain valid; new reservations use the new bound.
+    pub fn set_resource_limits(&self, limits: ResourceLimits) {
+        self.decoders.set_max(limits.max_decoder_instances);
+        let mut current = self
+            .limits
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *current = limits;
+    }
+
+    pub fn resource_limits(&self) -> ResourceLimits {
+        *self
+            .limits
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Advisory check for the session-count bound. Creation itself also
+    /// enforces the bound while holding the state lock.
+    pub async fn check_session_limit(&self) -> NexoraResult<()> {
+        let limits = self.resource_limits();
+        let current = self.sessions.read().await.len();
+        if current >= limits.max_sessions {
+            return Err(NexoraError::service_with_source(
+                "session limit reached",
+                LimitExceeded {
+                    kind: LimitKind::MaxSessions,
+                    limit: limits.max_sessions,
+                    requested: current + 1,
+                },
+            ));
+        }
+        Ok(())
+    }
+
+    /// Advisory check for a session's queue depth. A missing session has a
+    /// depth of zero and therefore passes the bound.
+    pub async fn check_queue_depth(&self, session_id: &SessionId) -> NexoraResult<()> {
+        let limits = self.resource_limits();
+        let current = self
+            .sessions
+            .read()
+            .await
+            .get(session_id)
+            .map_or(0, |record| record.queue.len());
+        if current >= limits.max_queue_depth {
+            return Err(NexoraError::service_with_source(
+                "queue depth limit reached",
+                LimitExceeded {
+                    kind: LimitKind::QueueDepth,
+                    limit: limits.max_queue_depth,
+                    requested: current + 1,
+                },
+            ));
+        }
+        Ok(())
+    }
+
+    /// Reserves one bounded decoder-instance slot.
+    pub fn try_reserve_decoder(&self) -> NexoraResult<DecoderReservation> {
+        self.decoders.try_reserve()
+    }
+
+    pub fn decoder_reservation_count(&self) -> usize {
+        self.decoders.in_use()
+    }
+
+    /// Subscribes to sequence-aware event delivery.
+    pub fn event_subscriber(&self) -> EventSubscriber {
+        EventSubscriber::new(self.subscribe())
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<EventEnvelope> {
@@ -285,21 +410,31 @@ impl SessionManager {
         session_id: SessionId,
         output: AudioFormat,
     ) -> NexoraResult<CreateSessionResponse> {
+        let mut sessions = self.sessions.write().await;
+        let max_sessions = self.resource_limits().max_sessions;
+        if sessions.len() >= max_sessions {
+            return Err(NexoraError::service_with_source(
+                "session limit reached",
+                LimitExceeded {
+                    kind: LimitKind::MaxSessions,
+                    limit: max_sessions,
+                    requested: sessions.len() + 1,
+                },
+            ));
+        }
         let record = SessionRecord {
             status: "created".to_string(),
             current_track: None,
             position_ms: 0,
             volume: 100,
-            queue: Vec::new(),
+            queue: VecDeque::new(),
             output,
             playback: None,
             audio_out: None,
             playback_task: None,
         };
-        self.sessions
-            .write()
-            .await
-            .insert(session_id.clone(), record);
+        sessions.insert(session_id.clone(), record);
+        drop(sessions);
         self.emit(&session_id, SessionEventType::SessionCreated, json!({}));
         Ok(CreateSessionResponse {
             session_id,
@@ -434,14 +569,7 @@ impl SessionManager {
     }
 
     pub async fn enqueue(&self, session_id: &SessionId, track_id: TrackId) -> NexoraResult<usize> {
-        let len = {
-            let mut sessions = self.sessions.write().await;
-            let record = sessions
-                .get_mut(session_id)
-                .ok_or_else(|| NexoraError::service("session not found"))?;
-            record.queue.push(track_id);
-            record.queue.len()
-        };
+        let len = self.try_enqueue(session_id, track_id).await?;
         self.emit(
             session_id,
             SessionEventType::QueueUpdated,
@@ -450,26 +578,57 @@ impl SessionManager {
         Ok(len)
     }
 
+    /// Enqueues one track with a typed failure for each rejection reason.
+    pub async fn try_enqueue(
+        &self,
+        session_id: &SessionId,
+        track_id: TrackId,
+    ) -> NexoraResult<usize> {
+        let mut sessions = self.sessions.write().await;
+        let record = sessions
+            .get_mut(session_id)
+            .ok_or_else(|| NexoraError::service("session not found"))?;
+        let max_depth = self.resource_limits().max_queue_depth;
+        let capacity = self.queue_capacity.min(max_depth);
+        if record.queue.len() >= capacity {
+            return Err(if max_depth < self.queue_capacity {
+                NexoraError::service_with_source(
+                    "queue depth limit reached",
+                    LimitExceeded {
+                        kind: LimitKind::QueueDepth,
+                        limit: max_depth,
+                        requested: record.queue.len() + 1,
+                    },
+                )
+            } else {
+                NexoraError::service_with_source(
+                    "queue is full",
+                    QueueFull {
+                        capacity: self.queue_capacity,
+                    },
+                )
+            });
+        }
+        record.queue.push_back(track_id);
+        Ok(record.queue.len())
+    }
+
     pub async fn queue(&self, session_id: &SessionId) -> NexoraResult<Vec<TrackId>> {
         let sessions = self.sessions.read().await;
         let record = sessions
             .get(session_id)
             .ok_or_else(|| NexoraError::service("session not found"))?;
-        Ok(record.queue.clone())
+        Ok(record.queue.iter().cloned().collect())
     }
 
     /// Pop the next queued track from the front (FIFO), returning `None` if the
-    /// queue is empty.
+    /// queue is empty. `VecDeque::pop_front` is O(1).
     pub async fn pop_next_queued(&self, session_id: &SessionId) -> NexoraResult<Option<TrackId>> {
         let mut sessions = self.sessions.write().await;
         let record = sessions
             .get_mut(session_id)
             .ok_or_else(|| NexoraError::service("session not found"))?;
-        Ok(if record.queue.is_empty() {
-            None
-        } else {
-            Some(record.queue.remove(0))
-        })
+        Ok(record.queue.pop_front())
     }
 
     pub async fn current_track(&self, session_id: &SessionId) -> NexoraResult<Option<TrackId>> {
@@ -494,8 +653,18 @@ impl SessionManager {
         event_type: SessionEventType,
         payload: serde_json::Value,
     ) {
+        let sequence = self.event_sequence.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut payload = payload;
+        match &mut payload {
+            Value::Object(map) => {
+                map.insert(EVENT_SEQUENCE_KEY.to_owned(), json!(sequence));
+            }
+            _ => {
+                payload = json!({ "value": payload, "sequence": sequence });
+            }
+        }
         let envelope = EventEnvelope {
-            event_id: format!("evt_{}", self.counter.load(Ordering::SeqCst)),
+            event_id: format!("evt_{sequence}"),
             version: ApiVersion::V1,
             timestamp: TimestampMs::now(),
             session_id: session_id.clone(),

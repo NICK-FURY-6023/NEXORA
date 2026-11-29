@@ -65,3 +65,48 @@ async fn a_playing_session_is_restored_paused_without_a_playback_task() {
         "track-playing"
     );
 }
+
+#[tokio::test]
+async fn a_snapshot_file_is_versioned_and_survives_a_corrupted_write() {
+    use nexora_session::durable::{load_from_file, save_to_file};
+
+    static NEXT_DIR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let unique = NEXT_DIR.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("nexora-snapshot-{}-{unique}", std::process::id()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let path = dir.join("sessions.json");
+
+    let manager = SessionManager::new();
+    let id_a = SessionId::new("durable-atomic-a").unwrap();
+    let id_b = SessionId::new("durable-atomic-b").unwrap();
+    manager
+        .create_with_id(id_a.clone(), output())
+        .await
+        .unwrap();
+    save_to_file(&manager, &path).await.unwrap();
+    manager
+        .create_with_id(id_b.clone(), output())
+        .await
+        .unwrap();
+    save_to_file(&manager, &path).await.unwrap();
+
+    let raw: serde_json::Value =
+        serde_json::from_slice(&tokio::fs::read(&path).await.unwrap()).unwrap();
+    assert!(
+        raw.get("schema_version")
+            .and_then(serde_json::Value::as_u64)
+            .is_some_and(|version| version >= 1),
+        "a snapshot file records its schema version"
+    );
+
+    // Simulate a crash that left the main file half-written. The previous
+    // valid generation must still load.
+    tokio::fs::write(&path, b"{ not json").await.unwrap();
+    let restored = load_from_file(&path)
+        .await
+        .expect("a corrupt main file falls back to the previous valid snapshot");
+    assert!(restored.get(&id_a).await.is_ok());
+    assert!(restored.get(&id_b).await.is_err());
+
+    let _ = tokio::fs::remove_dir_all(&dir).await;
+}
