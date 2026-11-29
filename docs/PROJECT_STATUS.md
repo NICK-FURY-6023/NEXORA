@@ -2,7 +2,7 @@
 
 ## Current milestone: M0-M10 implemented; M11 benchmarks published
 
-Status: **implemented and verified** at commit `4c052f5` (security/robustness
+Status: **implemented and verified** at commit `0768dd3` (security/robustness
 slice). The authoritative feature-by-feature statement is
 [COMPATIBILITY.md](COMPATIBILITY.md); this file keeps the chronological record.
 Measured hot paths are in [BENCHMARKS.md](BENCHMARKS.md).
@@ -11,7 +11,7 @@ Measured hot paths are in [BENCHMARKS.md](BENCHMARKS.md).
 
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
   -- -D warnings`, and `cargo test --workspace` all exit 0 with **379 passing
-  tests, 0 failures** at commit `4c052f5`.
+  tests, 0 failures** at commit `0768dd3`.
 - HTTP source fetches now re-validate every redirect against the public-URL
   policy, stream under a hard 64 MiB cap with a 30 s timeout, and own the
   temporary file with a drop guard. Early returns and playlist switches no
