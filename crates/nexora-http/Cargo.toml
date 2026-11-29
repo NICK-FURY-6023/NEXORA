@@ -1,0 +1,15 @@
+[package]
+name = "nexora-http"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest = { workspace = true }
+tokio = { workspace = true }
+tempfile = { workspace = true }
+nexora-error = { path = "../nexora-error" }
+
+[dev-dependencies]
+tokio = { workspace = true }

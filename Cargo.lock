@@ -1473,6 +1473,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexora-http"
+version = "0.1.0"
+dependencies = [
+ "nexora-error",
+ "reqwest",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nexora-plugin-api"
 version = "0.1.0"
 dependencies = [
