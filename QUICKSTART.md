@@ -93,6 +93,7 @@ queue hogi, play chalega, volume set hoga — matlab poora pipeline zinda hai.
 | Base URL | `http://127.0.0.1:8080` |
 | Password | `data/password.txt` me likha hua |
 | Header | `Authorization: Bearer <password>` |
+| Lavalink v4 routes | `/v4/info`, `/v4/stats`, `/v4/loadtracks`, `/v4/sessions`, `/v4/websocket` — seedha Lavalink/NodeLink client chalega |
 | Lavalink version check | `GET /version` (auth ke saath) |
 | Lavalink load tracks | `GET /nexora/loadtracks?identifier=<url>` |
 | Lavalink WebSocket | `/nexora/websocket` + headers `Authorization`, `User-Id: 1` |

@@ -156,6 +156,30 @@ pub fn router() -> Router<AppState> {
         .route("/nexora/loadstream", get(loadstream))
         .route("/nexora/plugins", get(plugins_list))
         .route("/nexora/plugins/{name}/call", post(plugin_call))
+        // Lavalink v4 / NodeLink canonical paths. These are aliases over the
+        // same handlers so existing clients need no Nexora-specific rewrite.
+        .route("/v4/info", get(info))
+        .route("/v4/stats", get(stats))
+        .route("/v4/loadtracks", get(loadtracks))
+        .route("/v4/decodetrack", get(decode_track_route))
+        .route("/v4/decodetracks", post(decode_tracks))
+        .route("/v4/sessions", post(create_session))
+        .route("/v4/sessions/{id}", get(get_session).patch(patch_session))
+        .route("/v4/sessions/{id}/players", get(players))
+        .route(
+            "/v4/sessions/{id}/players/{guild}",
+            get(player).patch(patch_player).delete(delete_player),
+        )
+        .route("/v4/websocket", get(websocket))
+        .route("/v4/routeplanner/status", get(routeplanner_status))
+        .route(
+            "/v4/routeplanner/free/address",
+            post(routeplanner_free_address),
+        )
+        .route("/v4/routeplanner/free/all", post(routeplanner_free_all))
+        .route("/v4/sourceproviders", get(source_providers))
+        .route("/v4/loadlyrics", get(load_lyrics))
+        .route("/v4/loadchapters", get(load_chapters))
 }
 
 /// `GET /nexora/plugins` — the plugins the server loaded.
@@ -474,6 +498,21 @@ async fn routeplanner_status(
 ) -> Result<Response, NexoraApiError> {
     authorize(&headers, &state)?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `GET /v4/sourceproviders` — the source ids registered in this build.
+async fn source_providers(
+    headers: HeaderMap,
+    State(state): State<AppState>,
+) -> Result<Json<Value>, NexoraApiError> {
+    authorize(&headers, &state)?;
+    let ids: Vec<&'static str> = state
+        .sources
+        .entries()
+        .into_iter()
+        .map(|entry| entry.source_id)
+        .collect();
+    Ok(Json(json!(ids)))
 }
 
 /// `POST /nexora/routeplanner/free/address` — 204; NEXORA has no route planner.

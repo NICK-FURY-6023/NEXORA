@@ -4,6 +4,18 @@ All notable changes to NEXORA are documented here.
 
 ## [Unreleased]
 
+### Added - Lavalink v4 / NodeLink route replica
+
+- Canonical `/v4/*` paths now alias the same handlers as `/nexora/*`:
+  `/v4/info`, `/v4/stats`, `/v4/loadtracks`, `/v4/decodetrack(s)`,
+  `/v4/sessions`, `/v4/sessions/{id}/players`, `/v4/websocket`,
+  `/v4/routeplanner/*`, `/v4/sourceproviders`, `/v4/loadlyrics` and
+  `/v4/loadchapters`. A standard Lavalink/NodeLink client can point at NEXORA
+  without a Nexora-specific path rewrite. WebSocket frames already use the
+  reference opcodes `ready`, `playerUpdate`, `stats` and `event`.
+- Three integration tests prove the routes are mounted and that a session
+  created over `/v4/sessions` is visible on the same router.
+
 ### Added - one-command run experience
 
 - `QUICKSTART.md`: plain-language, copy-paste guide for running Nexora without

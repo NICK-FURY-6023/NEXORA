@@ -1,41 +1,38 @@
 {
-  "revision": 8,
+  "revision": 13,
   "brief": {
-    "question": "How do the shipped Lavalink 4.2.2 and NodeLink 3.10 servers expose their REST/WebSocket surface and startup experience, and does NEXORA’s Rust launcher plus low-RAM profile actually match that UX?",
-    "purpose": "Bring NEXORA to a Lavalink+NodeLink hybrid Rust server with low RAM use and a user-friendly run flow.",
+    "question": "List the REST API route paths (especially /v4/*) and WebSocket opcodes this shipped Lavalink server exposes; cite route literals found in the artifact.",
+    "purpose": "Document the exact route/opcode surface of the shipped Lavalink.jar artifact.",
     "targets": [
-      "/home/nickfury6023/VEYNOVA/veynova-MusicBot-TS/Lavalink.jar",
-      "/home/nickfury6023/.hermes/profiles/devops/cache/scratch/bench/nodelink/dist",
-      "/home/nickfury6023/NEXORA/NEXORA/scripts/nexora-start.sh",
-      "/home/nickfury6023/NEXORA/NEXORA/deploy/nexora.lowram.toml"
+      "/home/nickfury6023/VEYNOVA/veynova-MusicBot-TS/Lavalink.jar"
     ],
-    "constraints": [
-      "Static investigation only: do not execute the target apps",
-      "Clean-room claims must be labelled; deep mode is available",
-      "No secrets or credentials in notes"
-    ],
-    "done_when": "Evidence-backed finding on route/config parity plus a saved report and a verified low-RAM smoke test."
+    "constraints": []
   },
   "plan": [
     {
       "title": "Open shipped Lavalink and NodeLink artifacts as targets",
       "status": "done",
-      "why": "sha256 and inventories recorded as evidence"
+      "why": "sha256 and inventories recorded"
     },
     {
       "title": "Inspect NEXORA launcher and low-RAM profile",
       "status": "done",
-      "why": "QUICKSTART.md, nexora.lowram.toml and nexora-start.sh reviewed"
+      "why": "reviewed in working tree"
     },
     {
       "title": "Record findings and handoff in Craft Anything",
       "status": "done",
-      "why": "2 findings, 3 evidence records, report written"
+      "why": "3 findings recorded"
     },
     {
       "title": "Verify launcher/config with a fresh low-RAM smoke test",
       "status": "done",
-      "why": "health/version/nexora-info/nexora-stats/api-info all returned 200 on isolated port 18123"
+      "why": "five routes returned 200"
+    },
+    {
+      "title": "Add canonical /v4 route replica and integration tests",
+      "status": "done",
+      "why": "3 tests green; Lavalink/NodeLink clients need no path rewrite"
     }
   ],
   "hypotheses": [],
@@ -55,8 +52,16 @@
         "ev_94ae2099edf71a25d5f55242d4c09f859a3f8189f19b6265a264206c37074352"
       ],
       "confidence": "observed"
+    },
+    {
+      "id": "fnd_3",
+      "statement": "NEXORA now mounts canonical Lavalink v4 / NodeLink paths (/v4/info, /v4/stats, /v4/loadtracks, /v4/sessions, /v4/sessions/{id}/players, /v4/websocket, /v4/sourceproviders, /v4/routeplanner/*, /v4/loadlyrics, /v4/loadchapters) over the same Rust handlers as the /nexora surface; three integration tests confirm the routes and session visibility. WebSocket opcodes were already Lavalink-compatible (ready, playerUpdate, stats, event).",
+      "evidence_ids": [
+        "ev_8977045d729494e72add6fb2036c58582faf0ea968037a6a4630ce97fef455be"
+      ],
+      "confidence": "derived"
     }
   ],
-  "handoff": "Investigation complete. Lavalink 4.2.2 JAR and NodeLink 3.10 dist were opened with Craft Anything CLI; evidence IDs ev_8cd7..., ev_94ae..., ev_9917...; two findings recorded. NEXORA low-RAM config smoke test returned 200 on all five routes. Next: commit code fixes, Craft report, launcher, quickstart and low-RAM profile, then push to origin/main. Traps: MCP tools are not registered in Hermes so use craft-anything-cli with --project; target state is per-invocation, pass paths explicitly.",
-  "updated": "2026-11-29T19:16:13Z"
+  "handoff": "Full replica slice complete: canonical /v4/* routes mounted as aliases over existing handlers, plus /v4/sourceproviders. Tests: v4_compat.rs 3 passed. Craft findings: shipped Lavalink 4.2.2 is a 100.6 MB Java 17 Spring Boot JAR; NodeLink 3.10 dist is 347 JS files; NEXORA is one Rust binary with low-RAM profile. Next: full verification, commit and push. Traps: craft chat backend timed out, but all core CLI tools work; pass paths explicitly because CLI target state is per invocation.",
+  "updated": "2026-11-29T19:34:31Z"
 }
