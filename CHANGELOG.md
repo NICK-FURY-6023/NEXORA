@@ -4,6 +4,20 @@ All notable changes to NEXORA are documented here.
 
 ## [Unreleased]
 
+### Fixed - source download hardening and credential permissions
+
+- `download_source_to_temp` no longer uses a bare `reqwest::get` with
+  `response.bytes()`: every redirect target is re-validated against the public
+  URL policy, the body is streamed under a 64 MiB cap with a 30 s timeout, and
+  a `TempMedia` drop guard removes the temporary file on success, error and
+  cancellation. Playback handlers keep the guard instead of a boolean, so an
+  early `?` or a playlist switch cannot leak a downloaded file.
+- `generate_first_run_credential` creates the file with `create_new(true)` and
+  mode 0600 at creation, propagates permission failures, and rejects a
+  pre-existing credential that is not a valid generated value.
+- Five regression tests cover redirect rejection, the size cap, guard cleanup,
+  weak-credential rejection and owner-only file mode.
+
 ### Added - end-to-end audio WebSocket proof
 
 - `services/nexora-server/tests/audio_ws.rs` serves the real router on a TCP

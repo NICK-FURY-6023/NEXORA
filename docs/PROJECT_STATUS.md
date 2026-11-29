@@ -2,10 +2,28 @@
 
 ## Current milestone: M0-M10 implemented; M11 benchmarks published
 
-Status: **implemented and verified** at commit `83c21a9` (2026-11-27). The
-authoritative feature-by-feature statement is
+Status: **implemented and verified** at commit `4c052f5` (security/robustness
+slice). The authoritative feature-by-feature statement is
 [COMPATIBILITY.md](COMPATIBILITY.md); this file keeps the chronological record.
 Measured hot paths are in [BENCHMARKS.md](BENCHMARKS.md).
+
+### Current verified baseline (this slice)
+
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
+  -- -D warnings`, and `cargo test --workspace` all exit 0 with **379 passing
+  tests, 0 failures** at commit `4c052f5`.
+- HTTP source fetches now re-validate every redirect against the public-URL
+  policy, stream under a hard 64 MiB cap with a 30 s timeout, and own the
+  temporary file with a drop guard. Early returns and playlist switches no
+  longer leak downloaded files.
+- First-run API credentials are created with mode 0600 at creation time via
+  `create_new(true)`; a weak or attacker-placed existing credential is rejected
+  instead of silently overwritten. Five regression tests cover these paths.
+- Capability boundary stays explicit: `/nexora/sources/health` is authoritative;
+  youtube, apple-music, deezer, soundcloud-public, spotify and tidal are
+  token-gated by design (`NEXORA_TOKEN_<PROVIDER_UPPER_SNAKE>`). Keyless search
+  returns metadata-only tracks (`uri: null`, `length: 0`); real online playback
+  is proven with a public HTTP audio URL passed as `track_id`.
 
 ### Current verified baseline (2026-11-27)
 

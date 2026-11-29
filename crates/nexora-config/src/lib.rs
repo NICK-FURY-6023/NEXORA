@@ -33,6 +33,13 @@ fn private_config_dir() -> Option<PathBuf> {
 /// The value is generated with the OS CSPRNG and stored base64url-encoded in
 /// a private config directory. On unix the directory is mode 0700 and the
 /// file mode 0600. An existing credential file is read instead of overwritten.
+fn is_valid_generated_credential(value: &str) -> bool {
+    value.len() == 43
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
 pub fn generate_first_run_credential<F>(dir_getter: F) -> NexoraResult<(String, PathBuf)>
 where
     F: FnOnce() -> Option<PathBuf>,
@@ -45,26 +52,48 @@ where
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+            .map_err(|_| NexoraError::service("cannot secure the private config directory"))?;
     }
     let path = dir.join("credential");
-    if path.exists() {
-        let password = fs::read_to_string(&path)
-            .map_err(|_| NexoraError::service("cannot read the stored credential"))?;
-        if password.trim().len() >= 32 {
-            return Ok((password.trim().to_owned(), path));
-        }
-    }
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)
         .map_err(|_| NexoraError::service("cannot generate a secure credential"))?;
     let password = URL_SAFE_NO_PAD.encode(bytes);
-    fs::write(&path, &password)
-        .map_err(|_| NexoraError::service("cannot store the generated credential"))?;
+
+    // Create with the final mode already set: no world-readable window and no
+    // silent chmod failure. `create_new` also refuses a pre-existing symlink.
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(&path) {
+        Ok(mut file) => {
+            use std::io::Write;
+            file.write_all(password.as_bytes())
+                .map_err(|_| NexoraError::service("cannot store the generated credential"))?;
+            file.sync_all()
+                .map_err(|_| NexoraError::service("cannot flush the generated credential"))?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let stored = fs::read_to_string(&path)
+                .map_err(|_| NexoraError::service("cannot read the stored credential"))?;
+            let stored = stored.trim();
+            if !is_valid_generated_credential(stored) {
+                return Err(NexoraError::config(
+                    "the stored credential is not a valid generated credential",
+                ));
+            }
+            return Ok((stored.to_owned(), path));
+        }
+        Err(_) => {
+            return Err(NexoraError::service(
+                "cannot create the generated credential",
+            ));
+        }
     }
     Ok((password, path))
 }
@@ -471,6 +500,47 @@ mod tests {
         let (password, path) = super::generate_first_run_credential(|| Some(dir.clone())).unwrap();
         assert!(password.len() >= 32);
         assert!(path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn weak_existing_credential_is_rejected() {
+        let dir = std::env::temp_dir().join(format!(
+            "nexora-weak-cred-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("credential"), "short").unwrap();
+        let result = super::generate_first_run_credential(|| Some(dir.clone()));
+        assert!(
+            result.is_err(),
+            "a weak stored credential must not be trusted"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn generated_credential_file_is_owner_only_on_unix() {
+        let dir = std::env::temp_dir().join(format!(
+            "nexora-mode-cred-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let (_, path) = super::generate_first_run_credential(|| Some(dir.clone())).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "credential must be created owner-only");
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 
