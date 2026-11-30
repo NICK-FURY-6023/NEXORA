@@ -156,6 +156,30 @@ pub fn router() -> Router<AppState> {
         .route("/nexora/loadstream", get(loadstream))
         .route("/nexora/plugins", get(plugins_list))
         .route("/nexora/plugins/{name}/call", post(plugin_call))
+        // Lavalink v4 / NodeLink canonical paths. These are aliases over the
+        // same handlers so existing clients need no Nexora-specific rewrite.
+        .route("/v4/info", get(info))
+        .route("/v4/stats", get(stats))
+        .route("/v4/loadtracks", get(loadtracks))
+        .route("/v4/decodetrack", get(decode_track_route))
+        .route("/v4/decodetracks", post(decode_tracks))
+        .route("/v4/sessions", post(create_session))
+        .route("/v4/sessions/{id}", get(get_session).patch(patch_session))
+        .route("/v4/sessions/{id}/players", get(players))
+        .route(
+            "/v4/sessions/{id}/players/{guild}",
+            get(player).patch(patch_player).delete(delete_player),
+        )
+        .route("/v4/websocket", get(websocket))
+        .route("/v4/routeplanner/status", get(routeplanner_status))
+        .route(
+            "/v4/routeplanner/free/address",
+            post(routeplanner_free_address),
+        )
+        .route("/v4/routeplanner/free/all", post(routeplanner_free_all))
+        .route("/v4/sourceproviders", get(source_providers))
+        .route("/v4/loadlyrics", get(load_lyrics))
+        .route("/v4/loadchapters", get(load_chapters))
 }
 
 /// `GET /nexora/plugins` — the plugins the server loaded.
@@ -272,10 +296,8 @@ async fn loadstream(
             )
         })?;
     // A local file plays from disk; an HTTP source is fetched into a
-    // temporary file first, so the decoder reads it the same way. The
-    // downloaded file is owned here, so it is removed when this handler
-    // returns or fails.
-    let (path, media) = match resolved {
+    // temporary file first, so the decoder reads it the same way.
+    let (path, _media) = match resolved {
         ResolvedSource::LocalFile { path } => (path, None),
         ResolvedSource::Stream { url } => {
             let media = crate::download_source_to_temp(&url)
@@ -287,8 +309,7 @@ async fn loadstream(
                         "/nexora/loadstream",
                     )
                 })?;
-            let path = media.path().to_path_buf();
-            (path, Some(media))
+            (media.path().to_path_buf(), Some(media))
         }
     };
 
@@ -336,9 +357,8 @@ async fn loadstream(
             "/nexora/loadstream",
         )
     })?;
-    // Dropping the downloaded media removes the temporary file it owns, and
-    // dropping the output directory removes the rendered stream.
-    drop(media);
+    // `_media` owns any downloaded source and removes it on every exit path.
+    let _ = tokio::fs::remove_file(&output).await;
     Ok((
         StatusCode::OK,
         [(axum::http::header::CONTENT_TYPE, "audio/wav")],
@@ -484,6 +504,21 @@ async fn routeplanner_status(
 ) -> Result<Response, NexoraApiError> {
     authorize(&headers, &state)?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `GET /v4/sourceproviders` — the source ids registered in this build.
+async fn source_providers(
+    headers: HeaderMap,
+    State(state): State<AppState>,
+) -> Result<Json<Value>, NexoraApiError> {
+    authorize(&headers, &state)?;
+    let ids: Vec<&'static str> = state
+        .sources
+        .entries()
+        .into_iter()
+        .map(|entry| entry.source_id)
+        .collect();
+    Ok(Json(json!(ids)))
 }
 
 /// `POST /nexora/routeplanner/free/address` — 204; NEXORA has no route planner.
@@ -1435,10 +1470,8 @@ async fn trackstream(
             )
         })?;
     // A local file plays from disk; an HTTP source is fetched into a
-    // temporary file first, so the decoder reads it the same way. The
-    // downloaded file is owned here, so it is removed when this handler
-    // returns or fails.
-    let (path, media) = match resolved {
+    // temporary file first, so the decoder reads it the same way.
+    let (path, _media) = match resolved {
         ResolvedSource::LocalFile { path } => (path, None),
         ResolvedSource::Stream { url } => {
             let media = crate::download_source_to_temp(&url)
@@ -1450,8 +1483,7 @@ async fn trackstream(
                         "/nexora/trackstream",
                     )
                 })?;
-            let path = media.path().to_path_buf();
-            (path, Some(media))
+            (media.path().to_path_buf(), Some(media))
         }
     };
     let format = AudioFormat::new(48_000, 2, nexora_audio_types::AudioCodec::Opus);
@@ -1498,9 +1530,8 @@ async fn trackstream(
             "/nexora/trackstream",
         )
     })?;
-    // Dropping the downloaded media removes the temporary file it owns, and
-    // dropping the output directory removes the rendered stream.
-    drop(media);
+    // `_media` owns any downloaded source and removes it on every exit path.
+    let _ = tokio::fs::remove_file(&output).await;
     Ok((
         StatusCode::OK,
         [(axum::http::header::CONTENT_TYPE, "audio/ogg")],

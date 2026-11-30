@@ -25,6 +25,8 @@ NEXORA is intended for Discord and Telegram bots, web applications, desktop and 
 
 **Project status:** Milestones M0-M10 are implemented and verified: the Lavalink v4 REST/WebSocket surface and session lifecycle, event delivery, audio filters, Discord voice RTP framing, session resume, eight wired source adapters, deployment assets, and a real wasmi-based WASM plugin runtime with a sandboxed host interface. The honest compatibility statement is the [compatibility matrix](docs/COMPATIBILITY.md). Remaining work is production hardening, broader third-party client conformance, credentialed commercial sources, repeatable benchmark publication, and official SDKs (the `sdks/` tree was removed; `examples/bot_poc.py` calls `/api/v1` with the Python standard library only).
 
+**Just want to run it?** Follow the [5-minute quickstart](QUICKSTART.md) — one command, no Java or Node.js, low-RAM settings included.
+
 **Start here:** the [documentation map](docs/README.md) routes users, operators, contributors, and agents to the authoritative doc for each question. For the shortest answer to "how is this different from Lavalink or NodeLink?", use the [full comparison](docs/COMPARISON.md). The sections below remain the long-form product and architecture reference.
 
 ### NEXORA at a glance

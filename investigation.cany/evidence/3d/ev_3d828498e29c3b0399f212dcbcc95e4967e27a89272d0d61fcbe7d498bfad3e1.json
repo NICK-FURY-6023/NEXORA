@@ -1,0 +1,397 @@
+{
+  "id": "ev_3d828498e29c3b0399f212dcbcc95e4967e27a89272d0d61fcbe7d498bfad3e1",
+  "subject": {
+    "kind": "jar",
+    "sha256": "8cb801e591072c3689fafd71ccf571a95a4ead3cc35dfc045e157d763d89119a",
+    "name": "Lavalink.jar"
+  },
+  "operation": "java_class_show",
+  "params": {
+    "class_name": "lavalink.server.player.PlayerRestHandler",
+    "decompile": false,
+    "path": null
+  },
+  "result": {
+    "access": [
+      "public"
+    ],
+    "annotations": [
+      "org.springframework.web.bind.annotation.RestController (runtime)",
+      "kotlin.Metadata (runtime)",
+      "kotlin.jvm.internal.SourceDebugExtension (class)"
+    ],
+    "entry": "BOOT-INF/classes/lavalink/server/player/PlayerRestHandler.class",
+    "fields": [
+      {
+        "access": [
+          "public",
+          "static",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Llavalink/server/player/PlayerRestHandler$Companion;",
+        "name": "Companion",
+        "signature": null,
+        "type": "lavalink.server.player.PlayerRestHandler$Companion"
+      },
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Llavalink/server/io/SocketServer;",
+        "name": "socketServer",
+        "signature": null,
+        "type": "lavalink.server.io.SocketServer"
+      },
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Ljava/util/List;",
+        "name": "filterExtensions",
+        "signature": "Ljava/util/List<Ldev/arbjerg/lavalink/api/AudioFilterExtension;>;",
+        "type": "java.util.List"
+      },
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Ljava/util/List;",
+        "name": "pluginInfoModifiers",
+        "signature": "Ljava/util/List<Ldev/arbjerg/lavalink/api/AudioPluginInfoModifier;>;",
+        "type": "java.util.List"
+      },
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Ljava/util/List;",
+        "name": "disabledFilters",
+        "signature": "Ljava/util/List<Ljava/lang/String;>;",
+        "type": "java.util.List"
+      },
+      {
+        "access": [
+          "private",
+          "static",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Lorg/slf4j/Logger;",
+        "name": "log",
+        "signature": null,
+        "type": "org.slf4j.Logger"
+      }
+    ],
+    "inner_classes": [
+      {
+        "access": 25,
+        "inner": "dev/arbjerg/lavalink/protocol/v4/Omissible$Omitted",
+        "name": "Omitted",
+        "outer": "dev/arbjerg/lavalink/protocol/v4/Omissible"
+      },
+      {
+        "access": 25,
+        "inner": "dev/arbjerg/lavalink/protocol/v4/Omissible$Omitted$Companion",
+        "name": "Companion",
+        "outer": "dev/arbjerg/lavalink/protocol/v4/Omissible$Omitted"
+      },
+      {
+        "access": 25,
+        "inner": "dev/arbjerg/lavalink/protocol/v4/Omissible$Present",
+        "name": "Present",
+        "outer": "dev/arbjerg/lavalink/protocol/v4/Omissible"
+      },
+      {
+        "access": 1545,
+        "inner": "java/util/Map$Entry",
+        "name": "Entry",
+        "outer": "java/util/Map"
+      },
+      {
+        "access": 25,
+        "inner": "lavalink/server/io/SocketServer$Companion",
+        "name": "Companion",
+        "outer": "lavalink/server/io/SocketServer"
+      },
+      {
+        "access": 25,
+        "inner": "lavalink/server/player/PlayerRestHandler$Companion",
+        "name": "Companion",
+        "outer": "lavalink/server/player/PlayerRestHandler"
+      },
+      {
+        "access": 25,
+        "inner": "lavalink/server/player/filters/FilterChain$Companion",
+        "name": "Companion",
+        "outer": "lavalink/server/player/filters/FilterChain"
+      },
+      {
+        "access": 9,
+        "inner": "moe/kyokobot/koe/VoiceServerInfo$Builder",
+        "name": "Builder",
+        "outer": "moe/kyokobot/koe/VoiceServerInfo"
+      }
+    ],
+    "interfaces": [],
+    "internal": "lavalink/server/player/PlayerRestHandler",
+    "java_version": "Java 17",
+    "methods": [
+      {
+        "access": [
+          "public"
+        ],
+        "code_bytes": 281,
+        "deprecated": false,
+        "descriptor": "(Llavalink/server/io/SocketServer;Ljava/util/List;Ljava/util/List;Llavalink/server/config/ServerConfig;)V",
+        "max_locals": 16,
+        "max_stack": 4,
+        "name": "<init>",
+        "signature": "public <init>(lavalink.server.io.SocketServer, java.util.List, java.util.List, lavalink.server.config.ServerConfig)",
+        "signature_attr": "(Llavalink/server/io/SocketServer;Ljava/util/List<+Ldev/arbjerg/lavalink/api/AudioFilterExtension;>;Ljava/util/List<+Ldev/arbjerg/lavalink/api/AudioPluginInfoModifier;>;Llavalink/server/config/ServerConfig;)V",
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "public"
+        ],
+        "code_bytes": 5,
+        "deprecated": false,
+        "descriptor": "()Ljava/util/List;",
+        "max_locals": 1,
+        "max_stack": 1,
+        "name": "getDisabledFilters",
+        "signature": "public java.util.List getDisabledFilters()",
+        "signature_attr": "()Ljava/util/List<Ljava/lang/String;>;",
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private"
+        ],
+        "code_bytes": 144,
+        "deprecated": false,
+        "descriptor": "(Ljava/lang/String;)Lorg/springframework/http/ResponseEntity;",
+        "max_locals": 13,
+        "max_stack": 4,
+        "name": "getPlayers",
+        "signature": "private org.springframework.http.ResponseEntity getPlayers(java.lang.String)",
+        "signature_attr": "(Ljava/lang/String;)Lorg/springframework/http/ResponseEntity<Ldev/arbjerg/lavalink/protocol/v4/Players;>;",
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private"
+        ],
+        "code_bytes": 39,
+        "deprecated": false,
+        "descriptor": "(Ljava/lang/String;J)Lorg/springframework/http/ResponseEntity;",
+        "max_locals": 6,
+        "max_stack": 3,
+        "name": "getPlayer",
+        "signature": "private org.springframework.http.ResponseEntity getPlayer(java.lang.String, long)",
+        "signature_attr": "(Ljava/lang/String;J)Lorg/springframework/http/ResponseEntity<Ldev/arbjerg/lavalink/protocol/v4/Player;>;",
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private"
+        ],
+        "code_bytes": 1828,
+        "deprecated": false,
+        "descriptor": "(Ldev/arbjerg/lavalink/protocol/v4/PlayerUpdate;Ljava/lang/String;JZ)Lorg/springframework/http/ResponseEntity;",
+        "max_locals": 25,
+        "max_stack": 12,
+        "name": "patchPlayer",
+        "signature": "private org.springframework.http.ResponseEntity patchPlayer(dev.arbjerg.lavalink.protocol.v4.PlayerUpdate, java.lang.String, long, boolean)",
+        "signature_attr": "(Ldev/arbjerg/lavalink/protocol/v4/PlayerUpdate;Ljava/lang/String;JZ)Lorg/springframework/http/ResponseEntity<Ldev/arbjerg/lavalink/protocol/v4/Player;>;",
+        "throws": [],
+        "try_blocks": 3
+      },
+      {
+        "access": [
+          "static",
+          "synthetic"
+        ],
+        "code_bytes": 37,
+        "deprecated": false,
+        "descriptor": "(Llavalink/server/player/PlayerRestHandler;Ldev/arbjerg/lavalink/protocol/v4/PlayerUpdate;Ljava/lang/String;JZILjava/lang/Object;)Lorg/springframework/http/ResponseEntity;",
+        "max_locals": 8,
+        "max_stack": 6,
+        "name": "patchPlayer$default",
+        "signature": "static synthetic org.springframework.http.ResponseEntity patchPlayer$default(lavalink.server.player.PlayerRestHandler, dev.arbjerg.lavalink.protocol.v4.PlayerUpdate, java.lang.String, long, boolean, int, java.lang.Object)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private"
+        ],
+        "code_bytes": 13,
+        "deprecated": false,
+        "descriptor": "(Ljava/lang/String;J)V",
+        "max_locals": 4,
+        "max_stack": 3,
+        "name": "deletePlayer",
+        "signature": "private void deletePlayer(java.lang.String, long)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private",
+          "static",
+          "final"
+        ],
+        "code_bytes": 17,
+        "deprecated": false,
+        "descriptor": "(Ljava/lang/Throwable;)Ljava/lang/Void;",
+        "max_locals": 1,
+        "max_stack": 4,
+        "name": "patchPlayer$lambda$11$lambda$10$lambda$9",
+        "signature": "private static final java.lang.Void patchPlayer$lambda$11$lambda$10$lambda$9(java.lang.Throwable)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private",
+          "static",
+          "final"
+        ],
+        "code_bytes": 20,
+        "deprecated": false,
+        "descriptor": "(Ldev/arbjerg/lavalink/protocol/v4/Omissible;Ldev/arbjerg/lavalink/protocol/v4/Omissible;Z)Z",
+        "max_locals": 3,
+        "max_stack": 1,
+        "name": "patchPlayer$lambda$12",
+        "signature": "private static final boolean patchPlayer$lambda$12(dev.arbjerg.lavalink.protocol.v4.Omissible, dev.arbjerg.lavalink.protocol.v4.Omissible, boolean)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private",
+          "static",
+          "final"
+        ],
+        "code_bytes": 27,
+        "deprecated": false,
+        "descriptor": "(Ldev/arbjerg/lavalink/protocol/v4/Omissible;Ldev/arbjerg/lavalink/protocol/v4/Omissible;Lkotlinx/serialization/json/JsonObject;)Z",
+        "max_locals": 3,
+        "max_stack": 2,
+        "name": "patchPlayer$lambda$14",
+        "signature": "private static final boolean patchPlayer$lambda$14(dev.arbjerg.lavalink.protocol.v4.Omissible, dev.arbjerg.lavalink.protocol.v4.Omissible, kotlinx.serialization.json.JsonObject)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private",
+          "static",
+          "final"
+        ],
+        "code_bytes": 20,
+        "deprecated": false,
+        "descriptor": "(Ldev/arbjerg/lavalink/protocol/v4/Omissible;Ldev/arbjerg/lavalink/protocol/v4/Omissible;J)Z",
+        "max_locals": 4,
+        "max_stack": 1,
+        "name": "patchPlayer$lambda$17",
+        "signature": "private static final boolean patchPlayer$lambda$17(dev.arbjerg.lavalink.protocol.v4.Omissible, dev.arbjerg.lavalink.protocol.v4.Omissible, long)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "private",
+          "static",
+          "final"
+        ],
+        "code_bytes": 20,
+        "deprecated": false,
+        "descriptor": "(Ldev/arbjerg/lavalink/protocol/v4/Omissible;Ldev/arbjerg/lavalink/protocol/v4/Omissible;Ljava/lang/Long;)Z",
+        "max_locals": 3,
+        "max_stack": 1,
+        "name": "patchPlayer$lambda$19",
+        "signature": "private static final boolean patchPlayer$lambda$19(dev.arbjerg.lavalink.protocol.v4.Omissible, dev.arbjerg.lavalink.protocol.v4.Omissible, java.lang.Long)",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "static"
+        ],
+        "code_bytes": 20,
+        "deprecated": false,
+        "descriptor": "()V",
+        "max_locals": 0,
+        "max_stack": 3,
+        "name": "<clinit>",
+        "signature": "static <clinit>()",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      }
+    ],
+    "name": "lavalink.server.player.PlayerRestHandler",
+    "pseudo_java": null,
+    "signature": null,
+    "source_file": "PlayerRestHandler.kt",
+    "superclass": "java.lang.Object",
+    "version": {
+      "major": 61,
+      "minor": 0
+    }
+  },
+  "summary": "lavalink.server.player.PlayerRestHandler (Java 17) extends Object: 6 fields, 13 methods, from PlayerRestHandler.kt.",
+  "confidence": "observed",
+  "authority": "original-files",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "linux-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 1,
+    "total": 1
+  },
+  "locations": [
+    {
+      "kind": "path",
+      "value": "/home/nickfury6023/VEYNOVA/veynova-MusicBot-TS/Lavalink.jar"
+    },
+    {
+      "kind": "class",
+      "value": "lavalink/server/player/PlayerRestHandler"
+    }
+  ],
+  "links": []
+}

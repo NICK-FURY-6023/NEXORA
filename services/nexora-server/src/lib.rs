@@ -18,7 +18,6 @@ use nexora_audio_pipeline::{OpusFrame, OutputCodec, encode_file_packets, process
 use nexora_audio_types::AudioFormat;
 use nexora_common::{SessionId, TrackId};
 use nexora_error::{NexoraError, NexoraResult};
-use nexora_http::{DownloadedMedia, HttpClientConfig, NexoraHttpClient};
 use nexora_protocol::{
     CreateSessionRequest, HealthStatus, NexoraErrorSeverity, NexoraEventMessage, NexoraException,
     NexoraFilters, NexoraPlayerState, NexoraPlayerUpdateFrame, NexoraTrackEndReason, PlayRequest,
@@ -32,6 +31,7 @@ use nexora_source_api::{AuthContext, ResolvedSource, SourceError, TrackReference
 use nexora_source_framework::{SourceRegistry, rank_candidates};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, watch};
 
@@ -205,33 +205,140 @@ pub async fn close_voice_socket(state: &AppState, session_id: &str, guild_id: &s
 
 pub type AudioChannels = Arc<tokio::sync::RwLock<HashMap<SessionId, broadcast::Sender<OpusFrame>>>>;
 
-/// Downloads an HTTP source into a temporary file the decoder can read.
-///
-/// The request goes through the shared HTTP client, which refuses
-/// private-network targets, caps the response size, and streams the body into
-/// a temporary file. The returned owner keeps that file alive and removes it
-/// when it is dropped, so a failed download, a cancelled task and a finished
-/// playback all clean up after themselves.
-pub async fn download_source_to_temp(url: &str) -> NexoraResult<DownloadedMedia> {
-    shared_http_client()
-        .download_to_temp(url)
-        .await
-        .map_err(|error| {
-            tracing::warn!(%url, %error, "the source could not be downloaded");
-            error
-        })
+/// Maximum accepted HTTP source body, enforced while streaming.
+pub(crate) const MAX_DOWNLOAD_BYTES: u64 = 64 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Owns a downloaded source file and removes it on every exit path.
+#[derive(Debug)]
+pub struct TempMedia {
+    path: PathBuf,
 }
 
-/// The process-wide HTTP client.
+impl TempMedia {
+    fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn path(&self) -> &FsPath {
+        &self.path
+    }
+}
+
+impl Drop for TempMedia {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// Validates the initial URL and every redirect target against the same SSRF
+/// policy. `validate_public_http_url` does no DNS resolution, so this check is
+/// applied again to each `Location` before the client follows it.
+fn validate_fetched_url(url: &str) -> NexoraResult<reqwest::Url> {
+    nexora_source_framework::validate_public_http_url(url)
+        .map_err(|_| NexoraError::invalid_input("source url is not a public http target"))?;
+    let parsed = reqwest::Url::parse(url)
+        .map_err(|_| NexoraError::invalid_input("source url is malformed"))?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(NexoraError::invalid_input(
+            "source url must not carry credentials",
+        ));
+    }
+    Ok(parsed)
+}
+
+fn enforce_download_limit(size: u64) -> NexoraResult<()> {
+    if size > MAX_DOWNLOAD_BYTES {
+        Err(NexoraError::invalid_input(
+            "source response exceeds the download limit",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// Downloads an HTTP source into a temporary file the decoder can read.
 ///
-/// One client means one connection pool and one egress policy for the whole
-/// process.
-pub fn shared_http_client() -> &'static NexoraHttpClient {
-    static CLIENT: OnceLock<NexoraHttpClient> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        NexoraHttpClient::new(HttpClientConfig::default())
-            .expect("the default http configuration is valid")
+/// Redirects are re-validated, the body is streamed under a hard size cap and
+/// a timeout, and the returned owner removes the file on drop — including
+/// error and cancellation paths.
+fn source_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        match validate_fetched_url(attempt.url().as_str()) {
+            Ok(_) => attempt.follow(),
+            Err(_) => attempt.error(std::io::Error::other(
+                "redirect target is not a public http url",
+            )),
+        }
     })
+}
+
+async fn download_with_client(client: &reqwest::Client, url: &str) -> NexoraResult<TempMedia> {
+    let target = validate_fetched_url(url)?;
+    let response = client
+        .get(target)
+        .send()
+        .await
+        .map_err(|error| NexoraError::io_with_source("cannot fetch the source", error))?;
+    if !response.status().is_success() {
+        return Err(NexoraError::service("the source refused the request"));
+    }
+    if let Some(length) = response.content_length() {
+        enforce_download_limit(length)?;
+    }
+
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("nexora-source-{}-{unique}", std::process::id()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options
+        .open(&path)
+        .map_err(|error| NexoraError::io_with_source("cannot create the source file", error))?;
+    // The guard is created before streaming so every error path cleans up.
+    let guard = TempMedia::new(path);
+    let mut file = tokio::fs::File::from_std(file);
+    let mut response = response;
+    let mut total = 0u64;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| NexoraError::io_with_source("cannot read the source", error))?
+    {
+        total = total
+            .checked_add(chunk.len() as u64)
+            .ok_or_else(|| NexoraError::invalid_input("source response is too large"))?;
+        enforce_download_limit(total)?;
+        file.write_all(&chunk)
+            .await
+            .map_err(|error| NexoraError::io_with_source("cannot store the source", error))?;
+    }
+    file.flush()
+        .await
+        .map_err(|error| NexoraError::io_with_source("cannot flush the source", error))?;
+    Ok(guard)
+}
+
+/// Downloads an HTTP source with the process-wide egress policy.
+///
+/// Redirects are re-validated, the body is streamed under a hard size cap and a
+/// timeout, and the returned owner removes the file on drop. DNS resolution
+/// and rebinding protection remain the deployment layer's responsibility: the
+/// validator does not resolve hostnames.
+pub async fn download_source_to_temp(url: &str) -> NexoraResult<TempMedia> {
+    let client = reqwest::Client::builder()
+        .timeout(DOWNLOAD_TIMEOUT)
+        .redirect(source_redirect_policy())
+        .build()
+        .map_err(|error| NexoraError::io_with_source("cannot build the source client", error))?;
+    download_with_client(&client, url).await
 }
 
 #[derive(Debug)]
@@ -592,9 +699,7 @@ pub(crate) async fn start_playback(
         .resolve(&TrackReference::new(track_id.as_str()), &internal_auth())
         .await?;
     // A local file plays from disk; an HTTP source is fetched into a
-    // temporary file first, so the decoder reads it the same way. The
-    // downloaded file is owned by the playback task, so it is removed when the
-    // task ends, is replaced or is cancelled.
+    // temporary file first, so the decoder reads it the same way.
     let (path, media) = match resolved {
         ResolvedSource::LocalFile { path } => (path, None),
         ResolvedSource::Stream { url } => {
@@ -605,8 +710,7 @@ pub(crate) async fn start_playback(
                     "/api/v1/sessions/play",
                 )
             })?;
-            let path = media.path().to_path_buf();
-            (path, Some(media))
+            (media.path().to_path_buf(), Some(media))
         }
     };
     let format = state.sessions.output_format(session_id).await?;
@@ -890,7 +994,7 @@ async fn run_playback(
     session_id: SessionId,
     track_id: TrackId,
     mut path: PathBuf,
-    mut media: Option<DownloadedMedia>,
+    mut media: Option<TempMedia>,
     format: AudioFormat,
     mut control: watch::Receiver<PlaybackSignal>,
     context: PlaybackContext,
@@ -1169,10 +1273,10 @@ async fn run_playback(
     update_task.abort();
     sessions.detach_playback(&session_id).await;
     sessions.audio_registry().deregister(&session_id).await;
+    // Dropping `media` removes a downloaded source on every exit path.
+    drop(media);
     // Dropping `voice_socket` closes the port when playback ends.
     drop(voice_socket);
-    // Dropping the downloaded media removes the temporary file it owns.
-    drop(media);
 }
 
 async fn pause(
@@ -1508,4 +1612,137 @@ pub(crate) fn process_uptime_ms() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64;
     now.saturating_sub(process_start_ms())
+}
+
+#[cfg(test)]
+mod download_hardening_tests {
+    use super::*;
+
+    #[test]
+    fn redirects_to_private_targets_are_rejected() {
+        assert!(validate_fetched_url("http://127.0.0.1/secret").is_err());
+        assert!(validate_fetched_url("http://169.254.169.254/latest/meta-data").is_err());
+        assert!(validate_fetched_url("http://10.0.0.1/internal").is_err());
+        assert!(validate_fetched_url("https://example.com/stream").is_ok());
+    }
+
+    #[test]
+    fn response_body_larger_than_cap_is_rejected() {
+        assert!(enforce_download_limit(MAX_DOWNLOAD_BYTES).is_ok());
+        assert!(enforce_download_limit(MAX_DOWNLOAD_BYTES + 1).is_err());
+    }
+
+    #[tokio::test]
+    async fn redirect_to_private_target_is_rejected_by_the_client_policy() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port}/secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(source_redirect_policy())
+            .resolve("public.test", SocketAddr::from(([127, 0, 0, 1], port)))
+            .build()
+            .unwrap();
+        let result =
+            download_with_client(&client, &format!("http://public.test:{port}/start")).await;
+        assert!(
+            result.is_err(),
+            "a redirect to a private target must be refused"
+        );
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn response_over_cap_is_rejected_before_streaming() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\nshort",
+                MAX_DOWNLOAD_BYTES + 1
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(source_redirect_policy())
+            .resolve("public.test", SocketAddr::from(([127, 0, 0, 1], port)))
+            .build()
+            .unwrap();
+        let result =
+            download_with_client(&client, &format!("http://public.test:{port}/audio")).await;
+        assert!(result.is_err(), "a body over the cap must be refused");
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn chunked_response_over_cap_is_rejected_and_leaves_no_temp_file() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            let chunk = vec![7u8; 1024 * 1024];
+            for _ in 0..(MAX_DOWNLOAD_BYTES / (1024 * 1024) + 1) {
+                if stream.write_all(&chunk).is_err() {
+                    break;
+                }
+            }
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(source_redirect_policy())
+            .resolve("public.test", SocketAddr::from(([127, 0, 0, 1], port)))
+            .build()
+            .unwrap();
+        let result =
+            download_with_client(&client, &format!("http://public.test:{port}/audio")).await;
+        assert!(
+            result.is_err(),
+            "a streamed body over the cap must be refused"
+        );
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn temp_media_is_removed_when_owner_is_dropped() {
+        let path = std::env::temp_dir().join(format!(
+            "nexora-temp-guard-{}-{}.bin",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        tokio::fs::write(&path, b"payload").await.unwrap();
+        {
+            let _guard = TempMedia::new(path.clone());
+            assert!(path.exists());
+        }
+        assert!(!path.exists(), "temporary download must be removed on drop");
+    }
 }

@@ -1,0 +1,156 @@
+{
+  "id": "ev_105d4e321186cf095b05cc76ff79bc982d34fbfc24e1b427321e99452e0b2a08",
+  "subject": {
+    "kind": "jar",
+    "sha256": "8cb801e591072c3689fafd71ccf571a95a4ead3cc35dfc045e157d763d89119a",
+    "name": "Lavalink.jar"
+  },
+  "operation": "java_class_show",
+  "params": {
+    "class_name": "lavalink.server.info.InfoRestHandler",
+    "decompile": false,
+    "path": null
+  },
+  "result": {
+    "access": [
+      "public"
+    ],
+    "annotations": [
+      "org.springframework.web.bind.annotation.RestController (runtime)",
+      "kotlin.Metadata (runtime)",
+      "kotlin.jvm.internal.SourceDebugExtension (class)"
+    ],
+    "entry": "BOOT-INF/classes/lavalink/server/info/InfoRestHandler.class",
+    "fields": [
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Ljava/util/List;",
+        "name": "enabledFilers",
+        "signature": "Ljava/util/List<Ljava/lang/String;>;",
+        "type": "java.util.List"
+      },
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Ldev/arbjerg/lavalink/protocol/v4/Info;",
+        "name": "info",
+        "signature": null,
+        "type": "dev.arbjerg.lavalink.protocol.v4.Info"
+      },
+      {
+        "access": [
+          "private",
+          "final"
+        ],
+        "constant_value": null,
+        "deprecated": false,
+        "descriptor": "Ljava/lang/String;",
+        "name": "version",
+        "signature": null,
+        "type": "java.lang.String"
+      }
+    ],
+    "inner_classes": [
+      {
+        "access": 25,
+        "inner": "dev/arbjerg/lavalink/protocol/v4/Version$Companion",
+        "name": "Companion",
+        "outer": "dev/arbjerg/lavalink/protocol/v4/Version"
+      }
+    ],
+    "interfaces": [],
+    "internal": "lavalink/server/info/InfoRestHandler",
+    "java_version": "Java 17",
+    "methods": [
+      {
+        "access": [
+          "public"
+        ],
+        "code_bytes": 796,
+        "deprecated": false,
+        "descriptor": "(Llavalink/server/info/AppInfo;Llavalink/server/info/GitRepoState;Lcom/sedmelluq/discord/lavaplayer/player/AudioPlayerManager;Llavalink/server/bootstrap/PluginManager;Llavalink/server/config/ServerConfig;Ljava/util/List;)V",
+        "max_locals": 38,
+        "max_stack": 13,
+        "name": "<init>",
+        "signature": "public <init>(lavalink.server.info.AppInfo, lavalink.server.info.GitRepoState, com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager, lavalink.server.bootstrap.PluginManager, lavalink.server.config.ServerConfig, java.util.List)",
+        "signature_attr": "(Llavalink/server/info/AppInfo;Llavalink/server/info/GitRepoState;Lcom/sedmelluq/discord/lavaplayer/player/AudioPlayerManager;Llavalink/server/bootstrap/PluginManager;Llavalink/server/config/ServerConfig;Ljava/util/List<+Ldev/arbjerg/lavalink/api/AudioFilterExtension;>;)V",
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "public"
+        ],
+        "code_bytes": 5,
+        "deprecated": false,
+        "descriptor": "()Ldev/arbjerg/lavalink/protocol/v4/Info;",
+        "max_locals": 1,
+        "max_stack": 1,
+        "name": "info",
+        "signature": "public dev.arbjerg.lavalink.protocol.v4.Info info()",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      },
+      {
+        "access": [
+          "public"
+        ],
+        "code_bytes": 5,
+        "deprecated": false,
+        "descriptor": "()Ljava/lang/String;",
+        "max_locals": 1,
+        "max_stack": 1,
+        "name": "version",
+        "signature": "public java.lang.String version()",
+        "signature_attr": null,
+        "throws": [],
+        "try_blocks": 0
+      }
+    ],
+    "name": "lavalink.server.info.InfoRestHandler",
+    "pseudo_java": null,
+    "signature": null,
+    "source_file": "InfoRestHandler.kt",
+    "superclass": "java.lang.Object",
+    "version": {
+      "major": 61,
+      "minor": 0
+    }
+  },
+  "summary": "lavalink.server.info.InfoRestHandler (Java 17) extends Object: 3 fields, 3 methods, from InfoRestHandler.kt.",
+  "confidence": "observed",
+  "authority": "original-files",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "linux-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 1,
+    "total": 1
+  },
+  "locations": [
+    {
+      "kind": "path",
+      "value": "/home/nickfury6023/VEYNOVA/veynova-MusicBot-TS/Lavalink.jar"
+    },
+    {
+      "kind": "class",
+      "value": "lavalink/server/info/InfoRestHandler"
+    }
+  ],
+  "links": []
+}

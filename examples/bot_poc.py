@@ -14,15 +14,28 @@ import json
 import os
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
-BASE_URL = os.environ.get("NEXORA_URL", "http://127.0.0.1:18090").rstrip("/")
+BASE_URL = os.environ.get("NEXORA_URL", "http://127.0.0.1:8080").rstrip("/")
 DEFAULT_OUTPUT = {"sample_rate": 48000, "channels": 2, "codec": "opus"}
+
+
+def password() -> str:
+    """Use NEXORA_PASSWORD, or the password the launcher saved on first run."""
+    value = os.environ.get("NEXORA_PASSWORD")
+    if value:
+        return value
+    saved = Path(__file__).resolve().parent.parent / "data" / "password.txt"
+    return saved.read_text(encoding="utf-8").strip() if saved.is_file() else ""
 
 
 def request(method: str, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     data = None
     headers = {"Accept": "application/json"}
+    secret = password()
+    if secret:
+        headers["Authorization"] = f"Bearer {secret}"
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"

@@ -305,12 +305,17 @@ pub fn validate_public_http_url(url: &str) -> Result<(), SourceError> {
                     || value.is_multicast()
             }
             std::net::IpAddr::V6(value) => {
+                let segments = value.segments();
                 value.is_loopback()
                     || value.is_unspecified()
                     || value.is_multicast()
-                    || value
-                        .to_ipv4()
-                        .is_some_and(|mapped| mapped.is_loopback() || mapped.is_private())
+                    // fe80::/10 link-local
+                    || segments[0] & 0xffc0 == 0xfe80
+                    // fc00::/7 unique-local addresses
+                    || segments[0] & 0xfe00 == 0xfc00
+                    || value.to_ipv4().is_some_and(|mapped| {
+                        mapped.is_loopback() || mapped.is_private() || mapped.is_link_local()
+                    })
             }
         };
         if blocked {

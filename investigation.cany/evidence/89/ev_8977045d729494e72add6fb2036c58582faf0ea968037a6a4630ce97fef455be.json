@@ -1,0 +1,84 @@
+{
+  "id": "ev_8977045d729494e72add6fb2036c58582faf0ea968037a6a4630ce97fef455be",
+  "subject": {
+    "kind": "directory",
+    "sha256": "f3f08fa36425743b3af9b760c4c3954c1119017e66779397fcf4c70e1800f49a",
+    "name": "src"
+  },
+  "operation": "core_archive_show",
+  "params": {
+    "if_tampered": true,
+    "limit": 500,
+    "max_depth": 3,
+    "max_entries": 200000,
+    "max_total_bytes": 4294967296,
+    "offset": 0,
+    "path": "/home/nickfury6023/NEXORA/NEXORA/services/nexora-server/src"
+  },
+  "result": {
+    "by_kind": {
+      "text": 3
+    },
+    "containers": [],
+    "content_id": "inv_f3f08fa36425743b3af9b760c4c3954c1119017e66779397fcf4c70e1800f49a",
+    "contradictions": [],
+    "entries": [
+      {
+        "depth": 0,
+        "kind": "text",
+        "path": "lib.rs",
+        "sha256": "58664df1dbfe273178ac4ac54c7f4ee789989621271691bd3a8b5b45d7295511",
+        "size": 59150
+      },
+      {
+        "depth": 0,
+        "kind": "text",
+        "path": "main.rs",
+        "sha256": "31aa921283b5e9518c4c46e0c78b980be2206aa6aa0d8d310534908a5009b2cf",
+        "size": 6017
+      },
+      {
+        "depth": 0,
+        "kind": "text",
+        "path": "nexora.rs",
+        "sha256": "d389317e341ffd30d7c189a6e111ae2909b19ad66bfaf143c6bfc9b2315392ed",
+        "size": 55678
+      }
+    ],
+    "entries_total": 3,
+    "files": 3,
+    "hashed_bytes": 120845,
+    "path": "/home/nickfury6023/NEXORA/NEXORA/services/nexora-server/src",
+    "root": "src",
+    "root_kind": "directory",
+    "truncated": false,
+    "unopened_nested": 0
+  },
+  "summary": "src (directory) holds 3 files in 3 entries; 0 nested container(s).",
+  "confidence": "observed",
+  "authority": "original-files",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "linux-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "no_disk_images",
+      "message": "Disk images (DMG), installers (PKG/MSI) and compressed tarballs are listed as single files, not opened."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 3,
+    "total": 3
+  },
+  "locations": [
+    {
+      "kind": "path",
+      "value": "/home/nickfury6023/NEXORA/NEXORA/services/nexora-server/src"
+    }
+  ],
+  "links": []
+}
