@@ -1,0 +1,14 @@
+# Build artifacts
+/target
+/cargo-lock
+incremental
+
+# Local media and credentials (never committed)
+/data
+*.wav
+*.mp3
+*.flac
+*.ogg
+
+# First-run password (mode 0600; generated at startup if absent)
+/data/password.txt
