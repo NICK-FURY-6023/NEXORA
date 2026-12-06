@@ -2,10 +2,55 @@
 
 ## Current milestone: M0-M10 implemented; M11 benchmarks published
 
-Status: **implemented and verified** at commit `0768dd3` (security/robustness
-slice). The authoritative feature-by-feature statement is
+Status: **implemented and verified** at commit `b46b78f`; the last recorded
+slice was `0768dd3`. The authoritative feature-by-feature statement is
 [COMPATIBILITY.md](COMPATIBILITY.md); this file keeps the chronological record.
 Measured hot paths are in [BENCHMARKS.md](BENCHMARKS.md).
+
+### Current verified baseline (2026-12-06, conformance slice)
+
+- `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, and
+  `cargo test --workspace` all exit 0 with **489 passing tests, 0 failures**,
+  and clippy reports no warnings.
+- Clippy gate fix: the credential-permission test now asserts the file exists
+  on every platform and checks the `0o600` mode only on Unix, which clears a
+  Windows-only `unused variable` warning without skipping the test. Also
+  removed the unused `nexora-http` dependency from `nexora-server`.
+- The Lavaplayer v3 encoded-track codec is implemented and verified against
+  the canonical reference blob; the stale "opaque JSON / not implemented"
+  wording in `LAVALINK_ANALYSIS.md` was corrected.
+- Compatibility matrix rows are unchanged: 13 implemented NEXORA reference
+  routes, 1 NEXORA-only route, 5 NodeLink extras implemented / 3 partial /
+  4 not-targeted, and 15 implemented events / 1 partial / 4 not-targeted.
+
+### Independent v4 client conformance (2026-12-06)
+
+- Added `services/nexora-server/tests/v4_client_conformance.rs`: a real-binary
+  harness that spawns `nexora-server` and drives HTTP + WebSocket with
+  hand-built JSON (no NEXORA protocol crate). It covers credential-gated
+  handshake, `/v4/loadtracks` with player create/play/seek/volume/pause/stop/
+  destroy and a real local RTP/Opus datagram, session resume after the socket
+  closes, and `/v4/decodetracks` plus empty-load handling. All four tests pass.
+- Fixed a real bug in `nexora-source-framework::search_with_timeout`: it
+  returned `Err(Timeout)` on the first slow provider and discarded healthy
+  results, so `/v4/loadtracks?identifier=sample.wav` returned HTTP 500 on the
+  real server whenever a provider timed out even though `local-media` had the
+  file. It now keeps the answers that came back and reports a timeout only
+  when nothing did.
+- Hardened the conformance harness so it is stable under the full parallel
+  suite: the four scenarios serialize on a shared lock, each server uses a
+  unique media file (so a stale server on a recycled port can never satisfy
+  the test), and the harness verifies its own media before running the
+  scenario and retries with a fresh port if it hit the wrong process. This
+  removed the intermittent `TrackStartEvent`/load-identifier flakes seen in
+  the first full runs.
+- Workspace total: **489 passing, 0 failures** (485 baseline + 4 conformance),
+  with `fmt` and `clippy -D warnings` clean.
+- Client-flow note: a client must create the session with `POST /v4/sessions`
+  (which also creates the native audio session) and opt into resuming before
+  the WebSocket, or the server opens a new non-native session and playback
+  cannot start.
 
 ### Current verified baseline (this slice)
 

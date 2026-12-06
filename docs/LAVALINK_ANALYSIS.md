@@ -99,16 +99,23 @@ First parity unit (done): `/v4/loadtracks` now returns v4 lowercase
 old non-standard `SEARCH_RESULT`, and `/v4/stats` uses `cpu.lavalinkLoad`
 instead of `cpu.processLoad`. Two RED-GREEN contract tests were added.
 
-Second parity unit (done): `/v4/loadtracks` now maps every result to the v4
+Second parity unit (done): `/v4/loadtracks` maps every result to the v4
 track shape: `encoded`, `info` (identifier, isSeekable, author, length,
 isStream, position, title, uri, artworkUrl, isrc, sourceName), `pluginInfo`,
-`userData`. The `encoded` string is an opaque NEXORA base64 JSON blob, not
-Lavalink's binary track format; clients must round-trip it through NEXORA
-rather than decode it with a Lavalink library. Integration test uses a real
-local-media adapter and decodes the blob to prove it is non-empty.
+`userData`. The `encoded` string is Lavaplayer's version-3 track-info frame —
+a 4-byte big-endian header whose top two bits are the frame flags and whose
+low thirty are the payload length, followed by the payload, base64-encoded
+with no end marker — not an opaque JSON blob. The codec lives in
+`crates/nexora-protocol/src/nexora/track_codec.rs` and is proven against the
+canonical reference blob at `docs/research/nexora-source-architecture.md` §6.4
+(`encodes_the_canonical_reference_bytes`, `decodes_the_canonical_reference_bytes`).
+`/nexora/decodetrack`, `/v4/decodetrack` and the batch variants are
+implemented and covered by `compat_nexora_decodetrack_returns_the_track` and
+`compat_nexora_decodetracks_decodes_a_batch`. NEXORA's own sources write no
+source-specific probe descriptor; the decoder still accepts one where the
+format has it.
 
-Remaining gap: Lavalink binary track encoding and `/v4/decodetrack` are not
-implemented. That is a material compatibility boundary, not an accident.
+Remaining gap: none in the track codec.
 
 Third parity unit (done): `/v4/info` now has the documented `version` object,
 numeric `buildTime` and `git.commitTime`, and real `sourceManagers` from the

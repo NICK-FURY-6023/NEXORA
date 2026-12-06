@@ -1523,7 +1523,6 @@ dependencies = [
  "nexora-config",
  "nexora-error",
  "nexora-grpc",
- "nexora-http",
  "nexora-plugin-api",
  "nexora-protocol",
  "nexora-session",

@@ -93,6 +93,7 @@ impl SourceRegistry {
             .map_err(|_| SourceError::Internal)?
             .clone();
         let mut results = Vec::new();
+        let mut timed_out = false;
         for source in sources {
             if !source.capabilities().search {
                 continue;
@@ -110,8 +111,15 @@ impl SourceRegistry {
                     | SourceError::RateLimited,
                 )) => continue,
                 Ok(Err(error)) => return Err(error),
-                Err(_) => return Err(SourceError::Timeout),
+                Err(_) => {
+                    // One slow provider must not discard the healthy sources'
+                    // results; only report a timeout if nothing answered.
+                    timed_out = true;
+                }
             }
+        }
+        if results.is_empty() && timed_out {
+            return Err(SourceError::Timeout);
         }
         Ok(results)
     }

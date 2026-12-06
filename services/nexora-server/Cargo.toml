@@ -25,7 +25,6 @@ nexora-telemetry = { path = "../../crates/nexora-telemetry" }
 nexora-source-api = { path = "../../crates/nexora-source-api" }
 nexora-source-framework = { path = "../../crates/nexora-source-framework" }
 nexora-source-universal = { path = "../../crates/nexora-source-universal" }
-nexora-http = { path = "../../crates/nexora-http" }
 nexora-session = { path = "../../crates/nexora-session" }
 nexora-grpc = { path = "../../crates/nexora-grpc" }
 nexora-audio-pipeline = { path = "../../crates/nexora-audio-pipeline" }

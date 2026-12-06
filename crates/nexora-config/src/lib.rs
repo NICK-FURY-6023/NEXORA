@@ -768,7 +768,8 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
-        let (_, path) = super::generate_first_run_credential(|| Some(dir.clone())).unwrap();
+        let (_password, path) = super::generate_first_run_credential(|| Some(dir.clone())).unwrap();
+        assert!(path.exists(), "credential file must be created");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
