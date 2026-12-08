@@ -1,0 +1,12 @@
+/target/
+/.idea/
+/.vscode/
+*.log
+*.pdb
+*.ilk
+*.dSYM/
+.env
+plugins/*.dll
+plugins/*.so
+plugins/*.dylib
+

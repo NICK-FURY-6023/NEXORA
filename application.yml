@@ -1,0 +1,67 @@
+server:
+  host: 0.0.0.0
+  port: 2333
+  address: 0.0.0.0
+  password: ""
+  cors:
+    allowed-origins:
+      - "*"
+  rate-limit:
+    requests-per-minute: 120
+    burst: 30
+  max-players-per-ip: 100
+  whitelist:
+    - "127.0.0.1"
+    - "::1"
+
+lavalink:
+  server:
+    default-volume: 100
+    opus-bitrate: 128
+    frame-buffer-duration-ms: 5000
+    player-timeout-ms: 30000
+    sources:
+      youtube: true
+      http: true
+      twitch: true
+      soundcloud: true
+      local: true
+    plugins:
+      directory: ./plugins
+  plugins:
+    youtube:
+      enabled: false
+      oauth:
+        client-id: ""
+        client-secret: ""
+        refresh-token: ""
+
+logging:
+  level: INFO
+  file:
+    path: logs/lavalink-rs.log
+    max-size: 20MiB
+    max-files: 5
+  json: false
+
+metrics:
+  enabled: true
+  prometheus:
+    enabled: true
+  sentry:
+    dsn: ""
+    environment: production
+
+audio:
+  decode:
+    max-duration-seconds: 7200
+    max-file-size-mib: 128
+  resampling:
+    interpolation: sinc
+    quality: 16
+
+cluster:
+  enabled: false
+  redis-url: ""
+  node-id: ""
+
