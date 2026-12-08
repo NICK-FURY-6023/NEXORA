@@ -57,7 +57,9 @@ impl NodeStats {
     #[must_use]
     pub fn snapshot(&self, playing_players: usize, total_players: usize) -> StatsSnapshot {
         StatsSnapshot {
-            uptime_ms: self.started_at.map_or(0, |start| start.elapsed().as_millis() as u64),
+            uptime_ms: self
+                .started_at
+                .map_or(0, |start| start.elapsed().as_millis() as u64),
             playing_players,
             total_players,
             frames_sent: self.frames_sent.load(Ordering::Relaxed),
@@ -68,7 +70,9 @@ impl NodeStats {
                 if loads == 0 {
                     0.0
                 } else {
-                    self.track_load_nanos.load(Ordering::Relaxed) as f64 / loads as f64 / 1_000_000.0
+                    self.track_load_nanos.load(Ordering::Relaxed) as f64
+                        / loads as f64
+                        / 1_000_000.0
                 }
             },
             errors: self.errors.load(Ordering::Relaxed),
@@ -96,4 +100,3 @@ pub struct StatsSnapshot {
     /// Number of errors.
     pub errors: u64,
 }
-

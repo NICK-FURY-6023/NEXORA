@@ -4,6 +4,7 @@ use std::f32::consts::TAU;
 
 use crate::session::filters::Rotation;
 
+/// Stateful rotational/8D panning effect.
 #[derive(Debug)]
 pub struct RotationState {
     phase: f32,
@@ -11,6 +12,7 @@ pub struct RotationState {
 }
 
 impl RotationState {
+    /// Create a rotation effect from the Lavalink filter configuration.
     pub fn new(config: &Rotation) -> Self {
         Self {
             phase: 0.0,
@@ -18,6 +20,7 @@ impl RotationState {
         }
     }
 
+    /// Apply rotation to an interleaved PCM buffer.
     pub fn apply(&mut self, samples: &mut [f32], channels: usize, sample_rate: u32) {
         if channels < 2 || samples.is_empty() {
             return;

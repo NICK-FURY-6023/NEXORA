@@ -87,4 +87,3 @@ pub struct LavalinkConfig {
     /// Server and player defaults.
     pub server: LavalinkServerConfig,
 }
-

@@ -74,15 +74,13 @@ impl AudioPipeline {
         let mut decoded_frames = 0;
         let mut deferred_frames = 0;
         if let Some(first) = frames.first() {
-            self.resampler = Some(
-                crate::audio::resampler::AudioResampler::new(
-                    first.sample_rate,
-                    48_000,
-                    2,
-                    &self.interpolation,
-                    self.quality,
-                )?,
-            );
+            self.resampler = Some(crate::audio::resampler::AudioResampler::new(
+                first.sample_rate,
+                48_000,
+                2,
+                &self.interpolation,
+                self.quality,
+            )?);
         }
         for frame in frames {
             decoded_frames += 1;
@@ -132,7 +130,11 @@ fn stereoize(frame: &AudioFrame) -> AudioFrame {
     for index in 0..frames {
         let left = frame.samples.get(index * channels).copied().unwrap_or(0.0);
         let right = if channels > 1 {
-            frame.samples.get(index * channels + 1).copied().unwrap_or(left)
+            frame
+                .samples
+                .get(index * channels + 1)
+                .copied()
+                .unwrap_or(left)
         } else {
             left
         };

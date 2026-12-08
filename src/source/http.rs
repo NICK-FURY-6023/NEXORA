@@ -61,7 +61,9 @@ impl HttpSource {
                     .headers()
                     .get(reqwest::header::LOCATION)
                     .and_then(|value| value.to_str().ok())
-                    .ok_or_else(|| SourceError::InvalidResponse("redirect has no Location".to_owned()))?;
+                    .ok_or_else(|| {
+                        SourceError::InvalidResponse("redirect has no Location".to_owned())
+                    })?;
                 current = current
                     .join(location)
                     .map_err(|error| SourceError::InvalidResponse(error.to_string()))?;
@@ -92,8 +94,8 @@ impl AudioSource for HttpSource {
     }
 
     async fn resolve(&self, identifier: &str) -> Result<ResolvedTrack, SourceError> {
-        let url = Url::parse(identifier)
-            .map_err(|_| SourceError::Unsupported(identifier.to_owned()))?;
+        let url =
+            Url::parse(identifier).map_err(|_| SourceError::Unsupported(identifier.to_owned()))?;
         let (final_url, response) = self.probe(&url).await?;
         let content_type = response
             .headers()
@@ -108,7 +110,7 @@ impl AudioSource for HttpSource {
             .and_then(|value| value.parse::<u64>().ok());
         let title = final_url
             .path_segments()
-            .and_then(|segments| segments.filter(|segment| !segment.is_empty()).next_back())
+            .and_then(|mut segments| segments.rfind(|segment| !segment.is_empty()))
             .unwrap_or("HTTP stream")
             .to_owned();
         let track = Track::new(
@@ -150,7 +152,9 @@ pub async fn validate_public_url(url: &Url) -> Result<(), SourceError> {
         )));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(SourceError::Denied("URL credentials are not allowed".to_owned()));
+        return Err(SourceError::Denied(
+            "URL credentials are not allowed".to_owned(),
+        ));
     }
     let host = url
         .host_str()
@@ -160,7 +164,9 @@ pub async fn validate_public_url(url: &Url) -> Result<(), SourceError> {
         .map_err(|error| SourceError::Request(format!("DNS lookup failed: {error}")))?
         .collect::<Vec<_>>();
     if addresses.is_empty() {
-        return Err(SourceError::Denied("host resolved to no addresses".to_owned()));
+        return Err(SourceError::Denied(
+            "host resolved to no addresses".to_owned(),
+        ));
     }
     for address in addresses {
         if !is_public_ip(address.ip()) {
@@ -203,7 +209,9 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
         || segments[0] & 0xfe00 == 0xfc00
         || segments[0] & 0xffc0 == 0xfe80
         || (segments[0] & 0xff0f) == 0xff02
-        || ip.to_ipv4_mapped().is_some_and(|mapped| !is_public_ipv4(mapped)))
+        || ip
+            .to_ipv4_mapped()
+            .is_some_and(|mapped| !is_public_ipv4(mapped)))
 }
 
 /// Convert an I/O error into a source error.
@@ -223,4 +231,3 @@ mod tests {
         assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1))));
     }
 }
-

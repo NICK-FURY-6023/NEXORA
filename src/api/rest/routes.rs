@@ -7,11 +7,7 @@ use axum::{
     Router,
 };
 
-use crate::api::{
-    rest::handlers,
-    ws::upgrade::websocket_handler,
-    AppState,
-};
+use crate::api::{rest::handlers, ws::upgrade::websocket_handler, AppState};
 
 /// Build the complete REST and WebSocket router.
 pub fn router(state: Arc<AppState>) -> Router {
@@ -35,7 +31,10 @@ pub fn router(state: Arc<AppState>) -> Router {
                 .patch(handlers::update_session)
                 .delete(handlers::destroy_session),
         )
-        .route("/v4/sessions/{session_id}/stats", get(handlers::session_stats))
+        .route(
+            "/v4/sessions/{session_id}/stats",
+            get(handlers::session_stats),
+        )
         .route(
             "/v4/sessions/{session_id}/players",
             get(handlers::list_players),

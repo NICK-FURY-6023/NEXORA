@@ -61,4 +61,3 @@ impl RateLimiter {
             .retain(|_, bucket| now.duration_since(bucket.updated_at) < Duration::from_secs(600));
     }
 }
-

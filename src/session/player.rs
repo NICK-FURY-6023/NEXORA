@@ -163,4 +163,3 @@ impl From<Duration> for Milliseconds {
         Self(duration.as_millis() as u64)
     }
 }
-

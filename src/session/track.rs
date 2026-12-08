@@ -82,9 +82,8 @@ impl Track {
             info: info.clone(),
             user_data: info.user_data.clone(),
         };
-        let encoded = json::base64_encode(
-            &serde_json::to_vec(&encoded).unwrap_or_else(|_| b"{}".to_vec()),
-        );
+        let encoded =
+            json::base64_encode(&serde_json::to_vec(&encoded).unwrap_or_else(|_| b"{}".to_vec()));
         Self {
             encoded,
             info,
@@ -156,7 +155,7 @@ pub enum LoadResult {
     /// One track was resolved.
     Track {
         /// Track payload.
-        data: Track,
+        data: Box<Track>,
     },
     /// A playlist was resolved.
     Playlist {
@@ -184,7 +183,9 @@ impl LoadResult {
     /// Build a single-track result.
     #[must_use]
     pub fn track(track: Track) -> Self {
-        Self::Track { data: track }
+        Self::Track {
+            data: Box::new(track),
+        }
     }
 
     /// Build an empty result.
@@ -260,4 +261,3 @@ mod tests {
         assert_eq!(decoded.plugin_info.source_name, "http");
     }
 }
-

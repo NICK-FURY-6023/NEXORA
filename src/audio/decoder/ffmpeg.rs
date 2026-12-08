@@ -50,7 +50,10 @@ impl SymphoniaDecoder {
             .as_ref()
             .ok_or_else(|| AudioError::Decode("audio track has no codec parameters".to_owned()))?;
         let mut decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(codec_params.audio().unwrap(), &AudioDecoderOptions::default())
+            .make_audio_decoder(
+                codec_params.audio().unwrap(),
+                &AudioDecoderOptions::default(),
+            )
             .map_err(|error| AudioError::Decode(error.to_string()))?;
 
         let mut frames = VecDeque::new();

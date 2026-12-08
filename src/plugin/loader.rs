@@ -13,9 +13,7 @@ use std::{
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::{
-    Plugin, PluginCapability, PluginCommand, PluginEvent, PluginManifest,
-};
+use super::{Plugin, PluginCapability, PluginCommand, PluginEvent, PluginManifest};
 
 /// Stable ABI version understood by this loader.
 pub const PLUGIN_ABI_VERSION: u32 = 1;
@@ -29,9 +27,7 @@ pub struct PluginV1 {
     /// UTF-8 JSON manifest pointer.
     pub manifest_json: *const c_char,
     /// Optional command handler.
-    pub handle_command: Option<
-        extern "C" fn(command: *const c_char) -> *mut c_char,
-    >,
+    pub handle_command: Option<extern "C" fn(command: *const c_char) -> *mut c_char>,
 }
 
 /// A plugin loaded from a shared library.
@@ -39,9 +35,7 @@ pub struct DynamicPlugin {
     manifest: PluginManifest,
     // The library must remain loaded for the function pointer to stay valid.
     _library: libloading::Library,
-    handler: Option<
-        extern "C" fn(command: *const c_char) -> *mut c_char,
-    >,
+    handler: Option<extern "C" fn(command: *const c_char) -> *mut c_char>,
 }
 
 impl DynamicPlugin {
@@ -59,10 +53,10 @@ impl DynamicPlugin {
         let library = unsafe { libloading::Library::new(path) }
             .map_err(|error| anyhow::anyhow!("failed to load {}: {error}", path.display()))?;
         // SAFETY: The symbol name is ASCII and the loaded library is kept alive.
-        let symbol = unsafe {
-            library.get::<*const PluginV1>(b"lavalink_rs_plugin_v1\0")
-        }
-        .map_err(|error| anyhow::anyhow!("{} has no plugin entry point: {error}", path.display()))?;
+        let symbol = unsafe { library.get::<*const PluginV1>(b"lavalink_rs_plugin_v1\0") }
+            .map_err(|error| {
+                anyhow::anyhow!("{} has no plugin entry point: {error}", path.display())
+            })?;
         // SAFETY: The symbol points to a static PluginV1 structure whose ABI
         // version and manifest pointer are validated below.
         let descriptor = unsafe { **symbol };
@@ -116,7 +110,9 @@ impl Plugin for DynamicPlugin {
         // SAFETY: The ABI requires plugins to return memory allocated for the
         // host and provide the matching exported release function.
         unsafe {
-            if let Ok(release) = self._library.get::<extern "C" fn(*mut c_char)>(b"lavalink_rs_free\0")
+            if let Ok(release) = self
+                ._library
+                .get::<extern "C" fn(*mut c_char)>(b"lavalink_rs_free\0")
             {
                 release(output);
             }

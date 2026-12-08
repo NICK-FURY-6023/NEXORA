@@ -2,6 +2,7 @@
 
 use crate::session::filters::Compressor as CompressorConfig;
 
+/// Stateful peak-oriented dynamic-range compressor.
 #[derive(Debug)]
 pub struct Compressor {
     threshold: f32,
@@ -11,6 +12,7 @@ pub struct Compressor {
 }
 
 impl Compressor {
+    /// Create a compressor from the Lavalink filter configuration.
     pub fn new(config: &CompressorConfig) -> Self {
         Self {
             threshold: 10.0_f32.powf(config.threshold / 20.0),
@@ -20,6 +22,7 @@ impl Compressor {
         }
     }
 
+    /// Process one mono sample while updating the envelope.
     pub fn process(&mut self, sample: f32) -> f32 {
         let magnitude = sample.abs();
         self.envelope = self.envelope.max(magnitude);

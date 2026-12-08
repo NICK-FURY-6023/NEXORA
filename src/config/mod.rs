@@ -1,7 +1,7 @@
 //! Layered YAML configuration.
 
-pub mod logging;
 pub mod lavalink;
+pub mod logging;
 pub mod metrics;
 pub mod plugins;
 pub mod server;
@@ -15,27 +15,18 @@ use anyhow::{bail, Context};
 use serde::Deserialize;
 
 use self::{
-    logging::LoggingConfig, lavalink::LavalinkConfig, metrics::MetricsConfig,
+    lavalink::LavalinkConfig, logging::LoggingConfig, metrics::MetricsConfig,
     plugins::PluginsConfig, server::ServerConfig,
 };
 
 /// Audio decoding and resampling configuration.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct AudioConfig {
     /// Decoder resource limits.
     pub decode: DecodeConfig,
     /// Resampler configuration.
     pub resampling: ResamplingConfig,
-}
-
-impl Default for AudioConfig {
-    fn default() -> Self {
-        Self {
-            decode: DecodeConfig::default(),
-            resampling: ResamplingConfig::default(),
-        }
-    }
 }
 
 /// Decoder limits.
@@ -77,7 +68,7 @@ impl Default for ResamplingConfig {
 }
 
 /// Optional Redis-backed cluster configuration.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct ClusterConfig {
     /// Whether clustering is enabled.
@@ -88,18 +79,8 @@ pub struct ClusterConfig {
     pub node_id: String,
 }
 
-impl Default for ClusterConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            redis_url: String::new(),
-            node_id: String::new(),
-        }
-    }
-}
-
 /// Complete node configuration.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Config {
     /// HTTP/WebSocket server configuration.
@@ -116,20 +97,6 @@ pub struct Config {
     pub audio: AudioConfig,
     /// Cluster configuration.
     pub cluster: ClusterConfig,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            server: ServerConfig::default(),
-            lavalink: LavalinkConfig::default(),
-            plugins: PluginsConfig::default(),
-            logging: LoggingConfig::default(),
-            metrics: MetricsConfig::default(),
-            audio: AudioConfig::default(),
-            cluster: ClusterConfig::default(),
-        }
-    }
 }
 
 impl Config {
@@ -235,4 +202,3 @@ mod tests {
         assert!(config.validate().is_err());
     }
 }
-

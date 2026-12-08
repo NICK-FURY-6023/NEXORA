@@ -1,3 +1,8 @@
+//! Lavalink v4-compatible audio streaming node.
+//!
+//! The crate exposes the HTTP/WebSocket server, Lavalink-compatible protocol
+//! models, source managers, the audio pipeline, and Discord voice support.
+
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -21,4 +26,3 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub async fn run(config: Config) -> anyhow::Result<()> {
     api::server::run(config).await
 }
-

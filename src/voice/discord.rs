@@ -6,13 +6,13 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use thiserror::Error;
 use tokio::net::TcpStream;
-use tokio_tungstenite::{
-    connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream,
-};
+use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
 
 use crate::voice::{
     encryption::RtpEncryptor,
-    protocol::{VoiceClientOp, VoiceIdentify, VoiceProtocolData, VoiceSelectProtocol, VoiceServerEvent},
+    protocol::{
+        VoiceClientOp, VoiceIdentify, VoiceProtocolData, VoiceSelectProtocol, VoiceServerEvent,
+    },
     select::{select_opus_mode, VoiceEndpoint},
     udp::RtpSender,
 };
@@ -199,16 +199,13 @@ impl VoiceGatewayClient {
     }
 }
 
-async fn send_json<T, S>(
-    socket: &mut WebSocketStream<S>,
-    value: &T,
-) -> Result<(), VoiceError>
+async fn send_json<T, S>(socket: &mut WebSocketStream<S>, value: &T) -> Result<(), VoiceError>
 where
     T: serde::Serialize,
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    let text = serde_json::to_string(value)
-        .map_err(|error| VoiceError::Gateway(error.to_string()))?;
+    let text =
+        serde_json::to_string(value).map_err(|error| VoiceError::Gateway(error.to_string()))?;
     socket
         .send(Message::Text(text.into()))
         .await
@@ -216,8 +213,8 @@ where
 }
 
 fn gateway_url(endpoint: &str) -> Result<String, VoiceError> {
-    let parsed = VoiceEndpoint::parse(endpoint)
-        .map_err(|error| VoiceError::Endpoint(error.to_string()))?;
+    let parsed =
+        VoiceEndpoint::parse(endpoint).map_err(|error| VoiceError::Endpoint(error.to_string()))?;
     Ok(format!(
         "wss://{}/?v=4&encoding=json&voice=true",
         parsed.host
@@ -229,16 +226,14 @@ fn gateway_url(endpoint: &str) -> Result<String, VoiceError> {
 /// # Errors
 ///
 /// Returns an error when the endpoint or UDP socket is invalid.
-pub async fn create_udp_sender(
-    info: &VoiceConnectionInfo,
-) -> Result<RtpSender, VoiceError> {
+pub async fn create_udp_sender(info: &VoiceConnectionInfo) -> Result<RtpSender, VoiceError> {
     let endpoint = VoiceEndpoint::parse(&info.endpoint)
         .map_err(|error| VoiceError::Endpoint(error.to_string()))?;
     let mut sender = RtpSender::bind(endpoint.address, info.ssrc)
         .await
         .map_err(|error| VoiceError::Udp(error.to_string()))?;
-    let encryptor = RtpEncryptor::new(&info.secret_key)
-        .map_err(|error| VoiceError::Udp(error.to_string()))?;
+    let encryptor =
+        RtpEncryptor::new(&info.secret_key).map_err(|error| VoiceError::Udp(error.to_string()))?;
     sender.set_encryptor(encryptor);
     Ok(sender)
 }

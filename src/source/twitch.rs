@@ -112,17 +112,20 @@ impl TwitchSource {
             .get("profileImageURL")
             .and_then(Value::as_str)
             .map(ToOwned::to_owned);
-        let token = user
-            .get("streamPlaybackAccessToken")
-            .ok_or_else(|| SourceError::InvalidResponse("Twitch playback token is missing".to_owned()))?;
-        let value = token
-            .get("value")
-            .and_then(Value::as_str)
-            .ok_or_else(|| SourceError::InvalidResponse("Twitch playback token value is missing".to_owned()))?;
+        let token = user.get("streamPlaybackAccessToken").ok_or_else(|| {
+            SourceError::InvalidResponse("Twitch playback token is missing".to_owned())
+        })?;
+        let value = token.get("value").and_then(Value::as_str).ok_or_else(|| {
+            SourceError::InvalidResponse("Twitch playback token value is missing".to_owned())
+        })?;
         let signature = token
             .get("signature")
             .and_then(Value::as_str)
-            .ok_or_else(|| SourceError::InvalidResponse("Twitch playback token signature is missing".to_owned()))?;
+            .ok_or_else(|| {
+                SourceError::InvalidResponse(
+                    "Twitch playback token signature is missing".to_owned(),
+                )
+            })?;
         let stream_url = format!(
             "https://usher.ttvnw.net/api/channel/hls/{channel}.m3u8?allow_source=true&allow_audio_only=true&fast_bread=true&p=&sig={signature}&token={value}&type=any"
         );
@@ -174,4 +177,3 @@ impl AudioSource for TwitchSource {
         })
     }
 }
-

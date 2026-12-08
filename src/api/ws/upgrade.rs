@@ -19,10 +19,7 @@ use crate::{
         },
         AppState,
     },
-    session::{
-        event::EventPayload,
-        track::Track,
-    },
+    session::{event::EventPayload, track::Track},
     util::error::ApiError,
 };
 
@@ -39,6 +36,7 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
     let mut session_id = None;
     let mut interval = tokio::time::interval(Duration::from_secs(5));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    interval.tick().await;
 
     loop {
         tokio::select! {
@@ -174,7 +172,9 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
 
     if let Some(session_id) = session_id {
         if let Some(session) = state.sessions.get(&session_id) {
-            session.websocket_connections.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+            session
+                .websocket_connections
+                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
             session.touch();
         }
     }
@@ -220,12 +220,12 @@ async fn apply_operation(
             drop(player);
             state.events.publish(EventPayload::TrackStartEvent {
                 guild_id,
-                track,
+                track: Box::new(track),
             });
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::Stop { guild_id } => {
@@ -252,8 +252,8 @@ async fn apply_operation(
             drop(player);
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::Volume { guild_id, volume } => {
@@ -270,8 +270,8 @@ async fn apply_operation(
             drop(player);
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::Seek { guild_id, position } => {
@@ -283,8 +283,8 @@ async fn apply_operation(
             drop(player);
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::Filters { guild_id, filters } => {
@@ -296,8 +296,8 @@ async fn apply_operation(
             drop(player);
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::Voice {
@@ -329,8 +329,8 @@ async fn apply_operation(
             }
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::VoiceStateUpdate {
@@ -352,17 +352,18 @@ async fn apply_operation(
             drop(player);
             state.events.publish(EventPayload::PlayerUpdate {
                 guild_id,
-                state: state_snapshot,
-                filters,
+                state: Box::new(state_snapshot),
+                filters: Box::new(filters),
             });
         }
         InboundMessage::DestroyPlayer { guild_id } => {
             state.sessions.remove_player(session_id, guild_id);
             state.voice.disconnect(guild_id);
-            state.events.publish(EventPayload::PlayerKillEvent { guild_id });
+            state
+                .events
+                .publish(EventPayload::PlayerKillEvent { guild_id });
         }
     }
     state.refresh_metrics();
     Ok(())
 }
-

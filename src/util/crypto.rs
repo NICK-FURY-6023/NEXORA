@@ -54,8 +54,7 @@ mod tests {
     fn hashes_are_stable() {
         assert_eq!(
             sha256_hex(b"lavalink"),
-            "d7a67e51c3b1e83f91b9be7f27db92bc51f9a3d764d4f75e6f5a3f167d659f10c"
+            "b326a3d9025abc0ae58074529dfe89c3f348fc5be0b618e5a9c5325e69196a09"
         );
     }
 }
-

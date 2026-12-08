@@ -1,9 +1,6 @@
 //! YouTube source backed by YouTube's InnerTube API.
 
-use std::{
-    sync::Arc,
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use reqwest::Client;
@@ -100,7 +97,9 @@ impl YoutubeSource {
         let token = body
             .get("access_token")
             .and_then(Value::as_str)
-            .ok_or_else(|| SourceError::InvalidResponse("OAuth response has no access_token".to_owned()))?
+            .ok_or_else(|| {
+                SourceError::InvalidResponse("OAuth response has no access_token".to_owned())
+            })?
             .to_owned();
         *self.access_token.write().await = Some(token.clone());
         Ok(Some(token))
@@ -121,7 +120,9 @@ impl YoutubeSource {
             .await
             .map_err(|error| SourceError::Request(error.to_string()))?;
         if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(SourceError::Request("YouTube rate limit exceeded".to_owned()));
+            return Err(SourceError::Request(
+                "YouTube rate limit exceeded".to_owned(),
+            ));
         }
         if !response.status().is_success() {
             return Err(SourceError::Request(format!(
@@ -169,9 +170,9 @@ impl YoutubeSource {
             }
         });
         let response = self.innertube_request(INNERTUBE_PLAYER, body).await?;
-        let details = response
-            .get("videoDetails")
-            .ok_or_else(|| SourceError::InvalidResponse("player response has no videoDetails".to_owned()))?;
+        let details = response.get("videoDetails").ok_or_else(|| {
+            SourceError::InvalidResponse("player response has no videoDetails".to_owned())
+        })?;
         let title = details
             .get("title")
             .and_then(Value::as_str)
@@ -266,10 +267,19 @@ impl AudioSource for YoutubeSource {
 
 fn extract_video_id(identifier: &str) -> Option<String> {
     if let Ok(url) = url::Url::parse(identifier) {
-        if url.host_str().is_some_and(|host| host.ends_with("youtu.be")) {
-            return url.path_segments().and_then(|mut s| s.next()).map(str::to_owned);
+        if url
+            .host_str()
+            .is_some_and(|host| host.ends_with("youtu.be"))
+        {
+            return url
+                .path_segments()
+                .and_then(|mut s| s.next())
+                .map(str::to_owned);
         }
-        if url.host_str().is_some_and(|host| host.ends_with("youtube.com")) {
+        if url
+            .host_str()
+            .is_some_and(|host| host.ends_with("youtube.com"))
+        {
             if let Some(video_id) = url
                 .query_pairs()
                 .find(|(key, _)| key == "v")
@@ -301,7 +311,10 @@ fn extract_video_id(identifier: &str) -> Option<String> {
 fn select_audio_url(player: &Value) -> Option<String> {
     let streaming_data = player.get("streamingData")?;
     let mut formats = Vec::new();
-    if let Some(adaptive) = streaming_data.get("adaptiveFormats").and_then(Value::as_array) {
+    if let Some(adaptive) = streaming_data
+        .get("adaptiveFormats")
+        .and_then(Value::as_array)
+    {
         formats.extend(adaptive.iter());
     }
     if let Some(regular) = streaming_data.get("formats").and_then(Value::as_array) {
@@ -323,10 +336,7 @@ fn select_audio_url(player: &Value) -> Option<String> {
         })
 }
 
-fn collect_video_renderers(
-    value: &Value,
-    output: &mut Vec<(String, String, String, u64)>,
-) {
+fn collect_video_renderers(value: &Value, output: &mut Vec<(String, String, String, u64)>) {
     match value {
         Value::Object(map) => {
             if let Some(renderer) = map.get("videoRenderer") {
@@ -410,4 +420,3 @@ mod tests {
         );
     }
 }
-

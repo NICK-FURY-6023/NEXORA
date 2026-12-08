@@ -51,10 +51,7 @@ impl NodeManager {
     /// Register or update a node.
     pub fn upsert(&self, node: NodeDescriptor) {
         let mut nodes = self.nodes.write();
-        if let Some(existing) = nodes
-            .iter_mut()
-            .find(|existing| existing.id == node.id)
-        {
+        if let Some(existing) = nodes.iter_mut().find(|existing| existing.id == node.id) {
             *existing = node;
         } else {
             nodes.push(node);

@@ -162,15 +162,10 @@ impl SourceManager {
     /// # Errors
     ///
     /// Returns an error for an unknown source or a provider failure.
-    pub async fn search_source(
-        &self,
-        name: &str,
-        query: &str,
-    ) -> Result<Vec<Track>, SourceError> {
+    pub async fn search_source(&self, name: &str, query: &str) -> Result<Vec<Track>, SourceError> {
         let source = self
             .get(name)
             .ok_or_else(|| SourceError::Unsupported(name.to_owned()))?;
         source.search(query).await
     }
 }
-

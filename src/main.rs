@@ -5,7 +5,11 @@ use clap::{Parser, Subcommand};
 use lavalink_rs::{config::Config, run};
 
 #[derive(Debug, Parser)]
-#[command(name = "lavalink-rs", version, about = "Lavalink v4-compatible audio node")]
+#[command(
+    name = "lavalink-rs",
+    version,
+    about = "Lavalink v4-compatible audio node"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,

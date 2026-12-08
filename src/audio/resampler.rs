@@ -1,8 +1,6 @@
 //! Sample-rate conversion using Rubato.
 
-use rubato::{
-    InterpolationParameters, InterpolationType, Resampler, SincFixedIn, WindowFunction,
-};
+use rubato::{InterpolationParameters, InterpolationType, Resampler, SincFixedIn, WindowFunction};
 
 use crate::audio::{AudioError, AudioFrame};
 
@@ -76,12 +74,7 @@ impl AudioResampler {
             interpolation,
             window: WindowFunction::BlackmanHarris2,
         };
-        let resampler = SincFixedIn::<f32>::new(
-            ratio,
-            parameters,
-            chunk_size,
-            channels_usize,
-        );
+        let resampler = SincFixedIn::<f32>::new(ratio, parameters, chunk_size, channels_usize);
         Ok(Self {
             input_rate,
             output_rate,
@@ -108,7 +101,11 @@ impl AudioResampler {
                 self.channels, frame.channels
             )));
         }
-        for (channel, samples) in self.pending.iter_mut().zip(frame.samples.chunks_exact(usize::from(self.channels))) {
+        for (channel, samples) in self
+            .pending
+            .iter_mut()
+            .zip(frame.samples.chunks_exact(usize::from(self.channels)))
+        {
             channel.extend_from_slice(samples);
         }
         if self.pending[0].len() < self.chunk_size {
@@ -170,8 +167,7 @@ mod tests {
 
     #[test]
     fn bypass_preserves_samples() {
-        let mut resampler = AudioResampler::new(48_000, 48_000, 2, "sinc", 16)
-            .expect("resampler");
+        let mut resampler = AudioResampler::new(48_000, 48_000, 2, "sinc", 16).expect("resampler");
         let frame = AudioFrame::new(vec![0.1, -0.1], 48_000, 2);
         let output = resampler.process(&frame).expect("process");
         assert_eq!(output.expect("output").samples, frame.samples);

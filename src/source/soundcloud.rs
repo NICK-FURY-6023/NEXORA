@@ -52,14 +52,13 @@ impl SoundcloudSource {
             .await
             .map_err(|error| SourceError::Request(error.to_string()))?;
         let marker = "\"client_id\":\"";
-        let start = html
-            .find(marker)
-            .ok_or_else(|| SourceError::InvalidResponse("could not discover SoundCloud client ID".to_owned()))?
-            + marker.len();
+        let start = html.find(marker).ok_or_else(|| {
+            SourceError::InvalidResponse("could not discover SoundCloud client ID".to_owned())
+        })? + marker.len();
         let rest = &html[start..];
-        let end = rest
-            .find('"')
-            .ok_or_else(|| SourceError::InvalidResponse("malformed SoundCloud client ID".to_owned()))?;
+        let end = rest.find('"').ok_or_else(|| {
+            SourceError::InvalidResponse("malformed SoundCloud client ID".to_owned())
+        })?;
         Ok(rest[..end].to_owned())
     }
 
@@ -148,10 +147,7 @@ fn soundcloud_track(value: &Value) -> Result<Track, SourceError> {
         .and_then(Value::as_str)
         .unwrap_or("Unknown")
         .to_owned();
-    let duration_ms = value
-        .get("duration")
-        .and_then(Value::as_u64)
-        .map_or(0, |milliseconds| milliseconds);
+    let duration_ms = value.get("duration").and_then(Value::as_u64).unwrap_or(0);
     let artwork = value
         .get("artwork_url")
         .and_then(Value::as_str)
@@ -176,4 +172,3 @@ fn soundcloud_track(value: &Value) -> Result<Track, SourceError> {
         "soundcloud",
     ))
 }
-

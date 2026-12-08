@@ -63,10 +63,9 @@ impl FilterChain {
                     .collect()
             })
             .unwrap_or_default();
-        let low_pass = filters
-            .low_pass
-            .as_ref()
-            .and_then(|filter| Biquad::from_coefficients(low_pass_coefficients(filter.cutoff, sample_rate)));
+        let low_pass = filters.low_pass.as_ref().and_then(|filter| {
+            Biquad::from_coefficients(low_pass_coefficients(filter.cutoff, sample_rate))
+        });
         let high_pass = filters.high_pass.as_ref().and_then(|filter| {
             Biquad::from_coefficients(high_pass_coefficients(filter.cutoff, sample_rate))
         });
@@ -122,7 +121,12 @@ impl FilterChain {
                     sample = vibrato.process(sample, self.sample_rate);
                 }
                 if let Some(distortion) = self.filters.distortion.clone() {
-                    sample = apply_distortion(sample, distortion.intensity, distortion.offset, distortion.scale);
+                    sample = apply_distortion(
+                        sample,
+                        distortion.intensity,
+                        distortion.offset,
+                        distortion.scale,
+                    );
                 }
                 if let Some(compressor) = &mut self.compressor {
                     sample = compressor.process(sample);

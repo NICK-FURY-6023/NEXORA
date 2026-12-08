@@ -2,6 +2,7 @@
 
 use crate::session::filters::ChannelMix;
 
+/// Apply a Lavalink channel-mix configuration to interleaved PCM samples.
 pub fn apply_channel_mix(samples: &mut [f32], channels: usize, config: ChannelMix) {
     if channels == 0 {
         return;

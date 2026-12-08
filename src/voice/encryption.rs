@@ -40,8 +40,8 @@ impl RtpEncryptor {
     ///
     /// Returns an error when the key size is invalid.
     pub fn new(key: &[u8]) -> Result<Self, EncryptionError> {
-        let cipher = XSalsa20Poly1305::new_from_slice(key)
-            .map_err(|_| EncryptionError::InvalidSize)?;
+        let cipher =
+            XSalsa20Poly1305::new_from_slice(key).map_err(|_| EncryptionError::InvalidSize)?;
         Ok(Self {
             cipher,
             nonce: [0; 24],

@@ -124,7 +124,10 @@ impl PluginManager {
         let manifest = plugin.manifest().clone();
         {
             let plugins = self.plugins.read();
-            if plugins.iter().any(|(_, existing)| existing.name == manifest.name) {
+            if plugins
+                .iter()
+                .any(|(_, existing)| existing.name == manifest.name)
+            {
                 anyhow::bail!("plugin {} is already registered", manifest.name);
             }
         }
@@ -179,11 +182,7 @@ impl PluginManager {
             .plugins
             .read()
             .iter()
-            .filter(|(_, manifest)| {
-                manifest
-                    .capabilities
-                    .contains(&PluginCapability::Events)
-            })
+            .filter(|(_, manifest)| manifest.capabilities.contains(&PluginCapability::Events))
             .map(|(plugin, _)| Arc::clone(plugin))
             .collect::<Vec<_>>();
         for plugin in plugins {
@@ -230,4 +229,3 @@ impl PluginManager {
         self.plugins.read().is_empty()
     }
 }
-

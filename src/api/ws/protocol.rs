@@ -44,4 +44,3 @@ pub struct ClientInfo {
 const fn default_timeout() -> u64 {
     60_000
 }
-

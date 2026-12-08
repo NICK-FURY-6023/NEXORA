@@ -53,9 +53,9 @@ fn enforce_allowlist(state: &AppState, source_ip: &str) -> Result<(), ApiError> 
     if state.config.server.whitelist.is_empty() {
         return Ok(());
     }
-    let source_ip: IpAddr = source_ip.parse().map_err(|_| {
-        ApiError::Forbidden("client IP address could not be determined".to_owned())
-    })?;
+    let source_ip: IpAddr = source_ip
+        .parse()
+        .map_err(|_| ApiError::Forbidden("client IP address could not be determined".to_owned()))?;
     let allowed = state
         .config
         .server

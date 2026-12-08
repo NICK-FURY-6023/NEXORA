@@ -48,4 +48,3 @@ mod tests {
         assert_eq!(format_duration(3_661_000), "01:01:01");
     }
 }
-

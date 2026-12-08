@@ -94,7 +94,9 @@ impl ServerConfig {
     /// Whether the password check should be enforced.
     #[must_use]
     pub fn requires_authentication(&self) -> bool {
-        self.password.as_ref().is_some_and(|value| !value.is_empty())
+        self.password
+            .as_ref()
+            .is_some_and(|value| !value.is_empty())
     }
 
     /// Validate the address format without resolving DNS.
@@ -112,4 +114,3 @@ impl ServerConfig {
         Ok(())
     }
 }
-

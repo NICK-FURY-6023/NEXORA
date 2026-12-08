@@ -1,10 +1,8 @@
 //! Speed and pitch approximation.
 
-use crate::{
-    audio::AudioError,
-    session::filters::Timescale,
-};
+use crate::{audio::AudioError, session::filters::Timescale};
 
+/// Apply speed and pitch scaling to an interleaved PCM buffer.
 pub fn apply_timescale(
     samples: &[f32],
     channels: u16,

@@ -24,7 +24,10 @@ pub fn authorize(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| ApiError::Unauthorized("missing Authorization header".to_owned()))?;
-    if let Some(encoded) = provided.strip_prefix("Basic ").or_else(|| provided.strip_prefix("basic ")) {
+    if let Some(encoded) = provided
+        .strip_prefix("Basic ")
+        .or_else(|| provided.strip_prefix("basic "))
+    {
         let decoded = STANDARD
             .decode(encoded.trim())
             .map_err(|_| ApiError::Unauthorized("invalid Basic authorization".to_owned()))?;
@@ -41,7 +44,9 @@ pub fn authorize(
     if constant_time_str_eq(provided, expected) {
         return Ok(());
     }
-    Err(ApiError::Unauthorized("invalid authorization credentials".to_owned()))
+    Err(ApiError::Unauthorized(
+        "invalid authorization credentials".to_owned(),
+    ))
 }
 
 #[cfg(test)]
@@ -56,4 +61,3 @@ mod tests {
         assert!(authorize(Some("wrong"), Some("secret")).is_err());
     }
 }
-

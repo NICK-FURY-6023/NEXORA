@@ -1,8 +1,6 @@
 //! Prometheus metrics.
 
-use prometheus::{
-    Encoder, IntCounterVec, IntGauge, Opts, Registry, TextEncoder,
-};
+use prometheus::{Encoder, IntCounterVec, IntGauge, Opts, Registry, TextEncoder};
 
 /// Node metric collection.
 pub struct Metrics {
@@ -33,23 +31,23 @@ impl Metrics {
             "Current number of active sessions",
         ))?;
         let http_requests = IntCounterVec::new(
-            Opts::new("lavalink_http_requests_total", "HTTP requests by route and status"),
+            Opts::new(
+                "lavalink_http_requests_total",
+                "HTTP requests by route and status",
+            ),
             &["method", "route", "status"],
         )?;
-        let track_load_duration = prometheus::Histogram::with_opts(
-            prometheus::HistogramOpts::new(
+        let track_load_duration =
+            prometheus::Histogram::with_opts(prometheus::HistogramOpts::new(
                 "lavalink_track_load_duration_seconds",
                 "Track load duration in seconds",
-            ),
-        )?;
+            ))?;
         let errors = IntCounterVec::new(
             Opts::new("lavalink_errors_total", "Errors by category"),
             &["category"],
         )?;
-        let frames_sent = IntGauge::with_opts(Opts::new(
-            "lavalink_frames_sent_total",
-            "Audio frames sent",
-        ))?;
+        let frames_sent =
+            IntGauge::with_opts(Opts::new("lavalink_frames_sent_total", "Audio frames sent"))?;
         let frames_deferred = IntGauge::with_opts(Opts::new(
             "lavalink_frames_deferred_total",
             "Audio frames deferred by backpressure",
@@ -118,4 +116,3 @@ impl Metrics {
         Ok(String::from_utf8(buffer)?)
     }
 }
-

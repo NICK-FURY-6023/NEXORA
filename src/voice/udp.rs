@@ -83,9 +83,12 @@ impl RtpSender {
         let discovery = [0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01];
         self.socket.send(&discovery).await?;
         let mut response = [0_u8; 74];
-        let received = tokio::time::timeout(Duration::from_secs(2), self.socket.recv(&mut response))
-            .await
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "UDP discovery timed out"))??;
+        let received =
+            tokio::time::timeout(Duration::from_secs(2), self.socket.recv(&mut response))
+                .await
+                .map_err(|_| {
+                    std::io::Error::new(std::io::ErrorKind::TimedOut, "UDP discovery timed out")
+                })??;
         if received < 8 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,

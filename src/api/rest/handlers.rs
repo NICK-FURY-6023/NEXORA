@@ -280,7 +280,9 @@ pub async fn delete_player(
         )));
     }
     state.voice.disconnect(guild_id);
-    state.events.publish(EventPayload::PlayerKillEvent { guild_id });
+    state
+        .events
+        .publish(EventPayload::PlayerKillEvent { guild_id });
     state.refresh_metrics();
     Ok(StatusCode::NO_CONTENT)
 }
@@ -420,8 +422,13 @@ pub async fn pause_player(
     Path((session_id, guild_id)): Path<(String, u64)>,
     body: Option<Json<PauseRequest>>,
 ) -> Result<Json<PlayerResponse>, ApiError> {
-    set_paused(&state, &session_id, guild_id, body.map(|Json(body)| body.paused).unwrap_or(true))
-        .await
+    set_paused(
+        &state,
+        &session_id,
+        guild_id,
+        body.map(|Json(body)| body.paused).unwrap_or(true),
+    )
+    .await
 }
 
 /// Resume a player.
@@ -534,7 +541,7 @@ pub async fn play_track(
     drop(player);
     state.events.publish(EventPayload::TrackStartEvent {
         guild_id,
-        track,
+        track: Box::new(track),
     });
     publish_player_update(&state, guild_id, state_snapshot, filters);
     Ok(Json(response))
@@ -542,10 +549,9 @@ pub async fn play_track(
 
 /// Return node health.
 pub async fn health(State(state): State<Arc<AppState>>) -> Json<Value> {
-    let snapshot = state.stats.snapshot(
-        state.sessions.player_count(),
-        state.sessions.player_count(),
-    );
+    let snapshot = state
+        .stats
+        .snapshot(state.sessions.player_count(), state.sessions.player_count());
     Json(json!({
         "status": "ok",
         "version": VERSION,
@@ -558,11 +564,16 @@ pub async fn health(State(state): State<Arc<AppState>>) -> Json<Value> {
 /// Return Prometheus metrics.
 pub async fn metrics(State(state): State<Arc<AppState>>) -> Result<Response, ApiError> {
     if !state.config.metrics.enabled || !state.config.metrics.prometheus.enabled {
-        return Err(ApiError::NotFound("metrics endpoint is disabled".to_owned()));
+        return Err(ApiError::NotFound(
+            "metrics endpoint is disabled".to_owned(),
+        ));
     }
     let body = state.metrics.encode()?;
     Ok((
-        [(header::CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")],
+        [(
+            header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
         body,
     )
         .into_response())
@@ -588,17 +599,13 @@ async fn load_identifier(
         Ok(result) => result,
         Err(error) => {
             state.stats.error();
-            state
-                .metrics
-                .record_error("source_load");
+            state.metrics.record_error("source_load");
             LoadResult::error(400, error.to_string())
         }
     };
     let elapsed = started.elapsed();
     state.stats.track_loaded(elapsed);
-    state
-        .metrics
-        .observe_track_load(elapsed.as_secs_f64());
+    state.metrics.observe_track_load(elapsed.as_secs_f64());
     Ok(Json(result))
 }
 
@@ -640,8 +647,8 @@ fn publish_player_update(
 ) {
     state.events.publish(EventPayload::PlayerUpdate {
         guild_id,
-        state: player_state,
-        filters,
+        state: Box::new(player_state),
+        filters: Box::new(filters),
     });
     state.refresh_metrics();
 }
@@ -668,9 +675,18 @@ async fn set_paused(
 fn version_info() -> VersionInfo {
     let core = VERSION.split(['-', '+']).next().unwrap_or(VERSION);
     let mut pieces = core.split('.');
-    let major = pieces.next().and_then(|value| value.parse().ok()).unwrap_or(0);
-    let minor = pieces.next().and_then(|value| value.parse().ok()).unwrap_or(0);
-    let patch = pieces.next().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let major = pieces
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let minor = pieces
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let patch = pieces
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     let pre_release = VERSION
         .split_once('-')
         .map(|(_, suffix)| suffix.split('+').next().unwrap_or(suffix).to_owned());
@@ -685,9 +701,7 @@ fn version_info() -> VersionInfo {
 
 fn git_info() -> GitInfo {
     GitInfo {
-        commit: std::env::var("LAVALINK_GIT_COMMIT")
-            .unwrap_or_else(|_| "unknown".to_owned()),
-        branch: std::env::var("LAVALINK_GIT_BRANCH")
-            .unwrap_or_else(|_| "main".to_owned()),
+        commit: std::env::var("LAVALINK_GIT_COMMIT").unwrap_or_else(|_| "unknown".to_owned()),
+        branch: std::env::var("LAVALINK_GIT_BRANCH").unwrap_or_else(|_| "main".to_owned()),
     }
 }

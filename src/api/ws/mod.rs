@@ -7,4 +7,3 @@ pub mod upgrade;
 
 pub use inbound::InboundMessage;
 pub use protocol::{ClientInfo, Identify, ResumeKey};
-

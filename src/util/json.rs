@@ -48,4 +48,3 @@ pub fn base64_url_decode(value: &str) -> Result<Vec<u8>, ApiError> {
         .or_else(|_| URL_SAFE.decode(value))
         .map_err(|error| ApiError::BadRequest(format!("invalid base64url: {error}")))
 }
-

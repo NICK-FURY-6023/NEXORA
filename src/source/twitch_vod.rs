@@ -66,11 +66,17 @@ impl TwitchVodSource {
         if video.is_null() {
             return Err(SourceError::NotFound);
         }
-        let token = video
-            .get("playbackAccessToken")
-            .ok_or_else(|| SourceError::InvalidResponse("VOD playback token is missing".to_owned()))?;
-        let value = token.get("value").and_then(Value::as_str).unwrap_or_default();
-        let signature = token.get("signature").and_then(Value::as_str).unwrap_or_default();
+        let token = video.get("playbackAccessToken").ok_or_else(|| {
+            SourceError::InvalidResponse("VOD playback token is missing".to_owned())
+        })?;
+        let value = token
+            .get("value")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let signature = token
+            .get("signature")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let title = video
             .get("title")
             .and_then(Value::as_str)
@@ -126,7 +132,11 @@ impl AudioSource for TwitchVodSource {
         let video_id = identifier
             .rsplit('/')
             .next()
-            .filter(|value| value.chars().all(|character| character.is_ascii_alphanumeric()))
+            .filter(|value| {
+                value
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric())
+            })
             .ok_or_else(|| SourceError::Unsupported(identifier.to_owned()))?;
         let (track, stream_url) = self.resolve_vod(video_id).await?;
         Ok(ResolvedTrack {

@@ -5,11 +5,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tokio::sync::broadcast;
 
-use super::{
-    filters::Filters,
-    player::PlayerState,
-    track::Track,
-};
+use super::{filters::Filters, player::PlayerState, track::Track};
 
 /// Maximum number of queued events per WebSocket client.
 pub const EVENT_CHANNEL_CAPACITY: usize = 512;
@@ -39,7 +35,7 @@ pub enum EventPayload {
         /// Guild identifier.
         guild_id: u64,
         /// Track that started.
-        track: Track,
+        track: Box<Track>,
     },
     /// A track stopped playing.
     TrackEndEvent {
@@ -53,9 +49,9 @@ pub enum EventPayload {
         /// Guild identifier.
         guild_id: u64,
         /// Track that failed.
-        track: Track,
+        track: Box<Track>,
         /// Exception details.
-        exception: crate::util::LavalinkException,
+        exception: Box<crate::util::LavalinkException>,
     },
     /// A track stopped making progress.
     TrackStuckEvent {
@@ -85,9 +81,9 @@ pub enum EventPayload {
         /// Guild identifier.
         guild_id: u64,
         /// Current player state.
-        state: PlayerState,
+        state: Box<PlayerState>,
         /// Current filters.
-        filters: Filters,
+        filters: Box<Filters>,
     },
 }
 
@@ -114,10 +110,7 @@ impl Serialize for OutboundEvent {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
         match &self.payload {
-            EventPayload::TrackStartEvent {
-                guild_id,
-                track,
-            } => {
+            EventPayload::TrackStartEvent { guild_id, track } => {
                 map.serialize_entry("op", "event")?;
                 map.serialize_entry("type", "TrackStartEvent")?;
                 map.serialize_entry("guildId", guild_id)?;
@@ -219,4 +212,3 @@ impl Default for EventDispatcher {
         Self::new()
     }
 }
-

@@ -39,9 +39,11 @@ impl LocalSource {
         let canonical = requested
             .canonicalize()
             .map_err(|error| SourceError::Local(format!("{identifier}: {error}")))?;
-        let allowed = self.roots.iter().filter_map(|root| root.canonicalize().ok()).any(
-            |root| canonical.starts_with(root),
-        );
+        let allowed = self
+            .roots
+            .iter()
+            .filter_map(|root| root.canonicalize().ok())
+            .any(|root| canonical.starts_with(root));
         if !allowed {
             return Err(SourceError::Denied(format!(
                 "local file is outside configured roots: {identifier}"

@@ -14,13 +14,8 @@ use crate::{
     plugin::{api::PluginManager, builtin::BuiltinSourcesPlugin},
     session::{event::EventDispatcher, manager::SessionManager},
     source::{
-        http::HttpSource,
-        local::LocalSource,
-        manager::SourceManager,
-        soundcloud::SoundcloudSource,
-        twitch::TwitchSource,
-        twitch_live::TwitchLiveSource,
-        twitch_vod::TwitchVodSource,
+        http::HttpSource, local::LocalSource, manager::SourceManager, soundcloud::SoundcloudSource,
+        twitch::TwitchSource, twitch_live::TwitchLiveSource, twitch_vod::TwitchVodSource,
         youtube::YoutubeSource,
     },
     util::ratelimit::RateLimiter,
@@ -81,8 +76,8 @@ impl AppState {
             sources.register(Arc::new(LocalSource::new(roots)));
         }
         if config.lavalink.server.sources.youtube {
-            let youtube =
-                YoutubeSource::new(config.plugins.youtube.oauth.clone()).context("YouTube source")?;
+            let youtube = YoutubeSource::new(config.plugins.youtube.oauth.clone())
+                .context("YouTube source")?;
             sources.register(youtube);
         }
         if config.lavalink.server.sources.soundcloud {
@@ -95,7 +90,9 @@ impl AppState {
             let twitch_source = Arc::clone(&twitch) as Arc<dyn crate::source::AudioSource>;
             sources.register(twitch_source);
             sources.register(Arc::new(TwitchLiveSource::new(twitch)));
-            sources.register(Arc::new(TwitchVodSource::new().context("Twitch VOD source")?));
+            sources.register(Arc::new(
+                TwitchVodSource::new().context("Twitch VOD source")?,
+            ));
         }
         let plugins = Arc::new(PluginManager::new());
         plugins
@@ -133,8 +130,6 @@ impl AppState {
     pub fn refresh_metrics(&self) {
         self.metrics
             .set_active_players(self.sessions.player_count() as i64);
-        self.metrics
-            .set_active_sessions(self.sessions.len() as i64);
+        self.metrics.set_active_sessions(self.sessions.len() as i64);
     }
 }
-

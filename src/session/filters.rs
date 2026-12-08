@@ -163,4 +163,3 @@ pub struct Filters {
     /// Compressor.
     pub compressor: Option<Compressor>,
 }
-

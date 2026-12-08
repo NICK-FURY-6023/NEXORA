@@ -10,4 +10,3 @@ pub mod validation;
 
 pub use crypto::{constant_time_eq, constant_time_str_eq};
 pub use error::{ApiError, LavalinkException, Severity};
-

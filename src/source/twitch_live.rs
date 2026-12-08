@@ -27,11 +27,7 @@ impl AudioSource for TwitchLiveSource {
         self.inner.search(query).await
     }
 
-    async fn resolve(
-        &self,
-        identifier: &str,
-    ) -> Result<crate::source::ResolvedTrack, SourceError> {
+    async fn resolve(&self, identifier: &str) -> Result<crate::source::ResolvedTrack, SourceError> {
         self.inner.resolve(identifier).await
     }
 }
-

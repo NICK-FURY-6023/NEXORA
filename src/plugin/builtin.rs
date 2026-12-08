@@ -5,9 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
-use super::{
-    Plugin, PluginCapability, PluginCommand, PluginEvent, PluginManifest,
-};
+use super::{Plugin, PluginCapability, PluginCommand, PluginEvent, PluginManifest};
 use crate::source::manager::SourceManager;
 
 /// Built-in source-health plugin.
@@ -53,4 +51,3 @@ impl Plugin for BuiltinSourcesPlugin {
         Ok(())
     }
 }
-

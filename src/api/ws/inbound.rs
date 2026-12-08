@@ -1,6 +1,6 @@
 //! Inbound WebSocket operation parsing.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::session::filters::Filters;
@@ -37,6 +37,7 @@ pub enum InboundMessage {
     Play {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// Encoded track.
         #[serde(rename = "track", alias = "encodedTrack")]
@@ -61,12 +62,14 @@ pub enum InboundMessage {
     Stop {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
     },
     /// Pause or resume playback.
     Pause {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// Whether playback should be paused.
         #[serde(default = "default_true")]
@@ -76,6 +79,7 @@ pub enum InboundMessage {
     Volume {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// New volume.
         volume: u16,
@@ -84,6 +88,7 @@ pub enum InboundMessage {
     Seek {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// Position in milliseconds.
         position: u64,
@@ -92,6 +97,7 @@ pub enum InboundMessage {
     Filters {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// New filters.
         filters: Filters,
@@ -100,9 +106,11 @@ pub enum InboundMessage {
     Voice {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// Discord voice channel identifier.
         #[serde(rename = "channelId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         channel_id: u64,
         /// Discord voice session identifier.
         #[serde(rename = "sessionId")]
@@ -120,9 +128,11 @@ pub enum InboundMessage {
     VoiceStateUpdate {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
         /// Voice channel identifier.
         #[serde(rename = "channelId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         channel_id: u64,
         /// Whether the bot is muted.
         #[serde(rename = "selfMute", default)]
@@ -135,8 +145,26 @@ pub enum InboundMessage {
     DestroyPlayer {
         /// Guild identifier.
         #[serde(rename = "guildId")]
+        #[serde(deserialize_with = "deserialize_snowflake")]
         guild_id: u64,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SnowflakeValue {
+    String(String),
+    Number(u64),
+}
+
+fn deserialize_snowflake<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    match SnowflakeValue::deserialize(deserializer)? {
+        SnowflakeValue::Number(value) => Ok(value),
+        SnowflakeValue::String(value) => value.parse().map_err(serde::de::Error::custom),
+    }
 }
 
 const fn default_timeout() -> u64 {
@@ -153,11 +181,19 @@ mod tests {
 
     #[test]
     fn parses_play_operation() {
-        let message: InboundMessage = serde_json::from_str(
-            r#"{"op":"play","guildId":"123","track":"encoded","volume":80}"#,
-        )
-        .expect("message should parse");
-        assert!(matches!(message, InboundMessage::Play { guild_id: 123, .. }));
+        let message: InboundMessage =
+            serde_json::from_str(r#"{"op":"play","guildId":"123","track":"encoded","volume":80}"#)
+                .expect("message should parse");
+        assert!(matches!(
+            message,
+            InboundMessage::Play { guild_id: 123, .. }
+        ));
+    }
+
+    #[test]
+    fn accepts_numeric_snowflakes_for_compatibility() {
+        let message: InboundMessage =
+            serde_json::from_str(r#"{"op":"stop","guildId":123}"#).expect("message should parse");
+        assert!(matches!(message, InboundMessage::Stop { guild_id: 123 }));
     }
 }
-

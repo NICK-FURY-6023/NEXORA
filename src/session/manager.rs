@@ -306,4 +306,3 @@ mod tests {
         assert_eq!(manager.remove_expired(), vec!["resume".to_owned()]);
     }
 }
-

@@ -35,11 +35,7 @@ impl VoiceManager {
     /// # Errors
     ///
     /// Returns an error when required voice state is missing or malformed.
-    pub async fn connect(
-        &self,
-        guild_id: u64,
-        voice: &VoiceState,
-    ) -> Result<(), VoiceError> {
+    pub async fn connect(&self, guild_id: u64, voice: &VoiceState) -> Result<(), VoiceError> {
         self.disconnect(guild_id);
         let client = VoiceGatewayClient::new(
             guild_id,
@@ -71,13 +67,8 @@ impl VoiceManager {
                 }
             }
         });
-        self.connections.insert(
-            guild_id,
-            VoiceConnection {
-                packets,
-                task,
-            },
-        );
+        self.connections
+            .insert(guild_id, VoiceConnection { packets, task });
         Ok(())
     }
 

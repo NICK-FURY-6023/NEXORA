@@ -39,10 +39,7 @@ pub fn ready(session_id: impl Into<String>, resumed: bool) -> ReadyFrame {
 /// Serialize a stats frame.
 #[must_use]
 pub fn stats(stats: StatsSnapshot) -> StatsFrame {
-    StatsFrame {
-        op: "stats",
-        stats,
-    }
+    StatsFrame { op: "stats", stats }
 }
 
 /// Convert an internal event into its wire JSON.
@@ -53,4 +50,3 @@ pub fn stats(stats: StatsSnapshot) -> StatsFrame {
 pub fn serialize_event(event: &OutboundEvent) -> serde_json::Result<String> {
     serde_json::to_string(event)
 }
-

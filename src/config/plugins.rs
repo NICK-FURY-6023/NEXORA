@@ -31,4 +31,3 @@ pub struct PluginsConfig {
     /// YouTube plugin configuration.
     pub youtube: YoutubePluginConfig,
 }
-

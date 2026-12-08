@@ -1,5 +1,6 @@
 //! Biquad filter primitives and parametric equalizer.
 
+/// Direct-form-I biquad filter with retained state.
 #[derive(Debug, Clone)]
 pub struct Biquad {
     b0: f32,

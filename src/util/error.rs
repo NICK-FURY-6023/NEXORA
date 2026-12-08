@@ -1,3 +1,5 @@
+//! Lavalink-compatible HTTP and protocol error types.
+
 use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -150,4 +152,3 @@ impl From<serde_json::Error> for ApiError {
         Self::Internal(error.to_string())
     }
 }
-

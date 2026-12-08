@@ -40,4 +40,3 @@ impl PlayerManager {
         self.owners.is_empty()
     }
 }
-

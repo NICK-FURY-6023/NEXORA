@@ -23,7 +23,9 @@ pub fn validate_snowflake(value: u64) -> Result<(), ApiError> {
 /// Returns an error for an empty or overlong session identifier.
 pub fn validate_session_id(value: &str) -> Result<(), ApiError> {
     if value.is_empty() {
-        return Err(ApiError::BadRequest("session ID must not be empty".to_owned()));
+        return Err(ApiError::BadRequest(
+            "session ID must not be empty".to_owned(),
+        ));
     }
     if value.len() > 128 {
         return Err(ApiError::BadRequest(
@@ -47,8 +49,8 @@ pub fn validate_session_id(value: &str) -> Result<(), ApiError> {
 ///
 /// Returns an error when the identifier is not a valid HTTP(S) URL.
 pub fn parse_http_url(value: &str) -> Result<Url, ApiError> {
-    let url = Url::parse(value)
-        .map_err(|error| ApiError::BadRequest(format!("invalid URL: {error}")))?;
+    let url =
+        Url::parse(value).map_err(|error| ApiError::BadRequest(format!("invalid URL: {error}")))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(ApiError::BadRequest(
             "only HTTP and HTTPS URLs are supported".to_owned(),

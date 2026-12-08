@@ -78,4 +78,3 @@ pub struct SourceMetadata {
     /// Whether the source is a live stream.
     pub is_stream: bool,
 }
-

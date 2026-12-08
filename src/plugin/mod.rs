@@ -5,8 +5,7 @@ pub mod builtin;
 pub mod loader;
 
 pub use api::{
-    Plugin, PluginCapability, PluginCommand, PluginContext, PluginEvent, PluginManifest,
-    PluginManager,
+    Plugin, PluginCapability, PluginCommand, PluginContext, PluginEvent, PluginManager,
+    PluginManifest,
 };
 pub use loader::{DynamicPlugin, PluginLoader};
-

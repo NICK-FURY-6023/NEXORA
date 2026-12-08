@@ -65,8 +65,11 @@ impl DecodeStage {
                 let (bytes, final_url) = self.download(url).await?;
                 let extension = final_url
                     .path_segments()
-                    .and_then(|segments| segments.filter(|segment| !segment.is_empty()).next_back())
-                    .and_then(|name| name.rsplit_once('.').map(|(_, extension)| extension.to_owned()));
+                    .and_then(|mut segments| segments.rfind(|segment| !segment.is_empty()))
+                    .and_then(|name| {
+                        name.rsplit_once('.')
+                            .map(|(_, extension)| extension.to_owned())
+                    });
                 (bytes, extension)
             }
         };

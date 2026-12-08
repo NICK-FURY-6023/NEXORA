@@ -22,7 +22,6 @@ use crate::{
 };
 
 /// Build the application router with middleware enabled.
-#[must_use]
 pub fn router(state: Arc<AppState>) -> axum::Router {
     let cors = cors_layer(&state);
     routes::router(Arc::clone(&state))
@@ -96,8 +95,8 @@ fn cors_layer(state: &AppState) -> CorsLayer {
 }
 
 fn initialize_tracing(config: &Config) {
-    let filter = EnvFilter::try_new(&config.logging.level)
-        .unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter =
+        EnvFilter::try_new(&config.logging.level).unwrap_or_else(|_| EnvFilter::new("info"));
     let result = if config.logging.json {
         tracing_subscriber::fmt()
             .with_env_filter(filter)
