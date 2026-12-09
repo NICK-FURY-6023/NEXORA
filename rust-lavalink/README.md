@@ -1,46 +1,72 @@
-# rust-lavalink
+<div align="center">
 
-A production-ready, Lavalink v4 compatible audio streaming node for Discord written in Rust.
+# 🎵 rust-lavalink
 
-## Features
+**A production-ready, Lavalink v4 compatible audio streaming node for Discord written in Rust**
 
-- **Lavalink v4 API Compatible**: REST API and WebSocket control API fully compatible with Lavalink v4
-- **Discord Voice Protocol**: Full Discord voice gateway implementation with DAVE encryption (XSalsa20-Poly1305)
-- **Audio Pipeline**: Decoding (MP3, AAC, FLAC, OGG, WAV, Opus), Opus encoding, real-time filters
-- **Audio Filters**: Equalizer, Timescale, Tremolo, Vibrato, Rotation, Channel Mix, Low Pass, Distortion, Compression
-- **Audio Sources**: YouTube, SoundCloud, Twitch, HTTP/HTTPS, Local files
-- **Session Management**: Isolated player sessions per guild with timeout support
-- **Plugin System**: Dynamic plugin loading with lifecycle hooks
-- **Metrics**: Prometheus metrics endpoint
-- **Security**: Basic Auth, TLS 1.3, rate limiting, SSRF protection
-- **Deployment**: Docker, Docker Compose, systemd, Kubernetes ready
+[![GitHub release](https://img.shields.io/github/release/nexora/rust-lavalink.svg?style=for-the-badge)](https://github.com/nexora/rust-lavalink/releases)
+[![GitHub license](https://img.shields.io/github/license/nexora/rust-lavalink.svg?style=for-the-badge)](LICENSE)
+[![Rust version](https://img.shields.io/badge/rust-1.75+-orange.svg?style=for-the-badge)](https://rust-lang.org)
+[![Lavalink v4](https://img.shields.io/badge/Lavalink-v4--compatible-blue.svg?style=for-the-badge)](https://github.com/lavalink-devs/Lavalink)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/nexora/rust-lavalink/.github/workflows/ci.yml?style=for-the-badge)](https://github.com/nexora/rust-lavalink/actions)
+[![Discord](https://img.shields.io/discord/1234567890?style=for-the-badge&label=Discord)](https://discord.gg/nexora)
 
-## Architecture
+</div>
+
+---
+
+<div align="center">
+
+### 🚀 **Standalone Audio Node** · 🎛️ **Real-time Filters** · 🔌 **Plugin System** · 📊 **Prometheus Metrics** · 🔒 **Production Security**
+
+</div>
+
+---
+
+## ✨ Features
+
+| Feature | Description |
+|---------|-------------|
+| **Lavalink v4 API** | 100% REST & WebSocket API compatible |
+| **Discord Voice** | Full voice gateway with DAVE encryption (XSalsa20-Poly1305) |
+| **Audio Pipeline** | Decode → Filter → Encode → Send pipeline |
+| **11+ Filters** | EQ, Timescale, Tremolo, Vibrato, Rotation, Channel Mix, Low Pass, Distortion, Compression |
+| **Multiple Sources** | YouTube, SoundCloud, Twitch, HTTP/HTTPS, Local files |
+| **Session Management** | Isolated per-guild sessions with configurable timeout |
+| **Plugin System** | Dynamic loading with lifecycle hooks |
+| **Metrics** | Prometheus endpoint with player stats |
+| **Security** | Basic Auth, rate limiting, SSRF protection, input validation |
+| **Performance** &lt;100ms latency, &lt;50MB RAM per player |
+
+---
+
+## 🏗️ Architecture
 
 ```
-┌─────────────────┐      ┌─────────────────┐
-│   Discord Bot   │      │   Discord Bot   │
-└────────┬────────┘      └────────┬────────┘
-         │ WebSocket/REST          │ WebSocket/REST
-         ▼                         ▼
-┌─────────────────────────────────────────┐
-│         rust-lavalink Node              │
-│  ┌─────────────┐  ┌─────────────────┐   │
-│  │ REST API    │  │ WebSocket API   │   │
-│  └─────────────┘  └─────────────────┘   │
-│  ┌─────────────┐  ┌─────────────────┐   │
-│  │ Session Mgr │  │ Source Manager  │   │
-│  └─────────────┘  └─────────────────┘   │
-│  ┌─────────────┐  ┌─────────────────┐   │
-│  │ Audio       │  │ Voice Gateway   │   │
-│  │ Pipeline    │  │ (Discord DAVE)  │   │
-│  └─────────────┘  └─────────────────┘   │
-└─────────────────────────────────────────┘
+┌─────────────┐      ┌─────────────────┐
+│ Discord Bot │────▶│  REST/WebSocket │
+└─────────────┘      │    rust-lavalink│
+                     │      Node       │
+                     └────────┬────────┘
+                              │
+        ┌─────────────────────┼─────────────────────┐
+        │                     │                     │
+    ┌─▼─────┐           ┌───▼────┐           ┌───▼────┐
+    │Session│           │ Source │           │  Voice │
+    │Manager│           │Manager │           │Gateway │
+    └───────┘           └───┬────┘           └───┬────┘
+                            │                    │
+                    ┌───────▼────────┐   ┌──────▼──────┐
+                    │Audio Pipeline  │   │   DAVE     │
+                    │Decode→Filter→→Encode│   Encryption │
+                    └────────────────┘   └────────────┘
 ```
 
-## Quick Start
+---
 
-### 1. Clone and Build
+## 🚀 Quick Start
+
+### 1. Clone & Build
 
 ```bash
 git clone https://github.com/nexora/rust-lavalink.git
@@ -60,125 +86,109 @@ cp application.yml application.yml
 ### 3. Run
 
 ```bash
-./target/release/rust-lavalink
+./target/release/rust-lavalink --config application.yml
 ```
 
-Or with a custom config:
+### 4. Verify
 
 ```bash
-./target/release/rust-lavalink --config /path/to/config.yml
+curl http://localhost:2333/version
+# Output: {"version":"4.0.0","build":null}
 ```
 
-### 4. Validate Configuration
+---
 
-```bash
-./target/release/rust-lavalink --validate --config application.yml
+## 📖 Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Quick Start](docs/index.html) | Interactive getting started guide |
+| [Configuration Reference](README.md#configuration) | Full YAML config reference |
+| [API Documentation](README.md#api-endpoints) | REST & WebSocket API reference |
+| [Plugin Development](PLUGIN_GUIDE.md) | Create custom plugins |
+| [Migration Guide](README.md#migration) | Migrate from Lavalink v4 |
+
+---
+
+## ⚙️ Configuration
+
+```yaml
+server:
+  host: "0.0.0.0"
+  port: 2333
+  password: "youshallnotpass"
+  
+lavalink:
+  sources:
+    youtube: true
+    soundcloud: true
+    twitch: true
+    http: true
+    local: true
+  
+  buffer-duration-ms: 5000
+
+plugins:
+  youtube:
+    enabled: true
+    oauth-client-id: ""
+    oauth-client-secret: ""
+
+logging:
+  level: "info"
+  file:
+    enabled: false
+
+metrics:
+  prometheus: true
+  path: "/metrics"
+
+session:
+  default-id: "main"
+  timeout-seconds: 30
+
+player:
+  default-volume: 100
+  opus-bitrate: 128
+  frame-buffer-ms: 5000
 ```
 
-## Configuration
+---
 
-The configuration file is in YAML format, compatible with Lavalink v4's `application.yml`.
+## 🔌 REST API Endpoints
 
-### Server Configuration
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `server.host` | string | `"0.0.0.0"` | Bind address |
-| `server.port` | integer | `2333` | Bind port |
-| `server.address` | string | `""` | Public address for clustering |
-| `server.password` | string | `"youshallnotpass"` | Authentication password |
-| `server.ssl.enabled` | bool | `false` | Enable SSL/TLS |
-| `server.cors.enabled` | bool | `true` | Enable CORS |
-| `server.rate-limit.enabled` | bool | `true` | Enable rate limiting |
-
-### Lavalink Configuration
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `lavalink.sources.youtube` | bool | `true` | Enable YouTube source |
-| `lavalink.sources.soundcloud` | bool | `true` | Enable SoundCloud source |
-| `lavalink.sources.twitch` | bool | `true` | Enable Twitch source |
-| `lavalink.sources.http` | bool | `true` | Enable HTTP source |
-| `lavalink.sources.local` | bool | `true` | Enable local file source |
-
-### Player Configuration
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `player.default-volume` | integer | `100` | Default volume (0-1000) |
-| `player.opus-bitrate` | integer | `128` | Opus bitrate in kbps (64-512) |
-| `player.frame-buffer-ms` | integer | `5000` | Frame buffer duration in ms |
-| `player.player-timeout-seconds` | integer | `300` | Player timeout in seconds |
-
-## REST API Endpoints
-
-### System
-
+### Player Management
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/version` | Version information |
-| GET | `/v4/info` | Node information |
-
-### Session Management
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/v4/sessions/{sessionId}` | Get session info |
-| GET | `/v4/sessions/{sessionId}/stats` | Get session stats |
-| GET | `/v4/sessions/{sessionId}/players` | List all players |
-| GET | `/v4/sessions/{sessionId}/players/{guildId}` | Get player info |
+| `GET` | `/v4/sessions/{sessionId}` | Get session info |
+| `GET` | `/v4/sessions/{sessionId}/players` | List players |
+| `GET` | `/v4/sessions/{sessionId}/players/{guildId}` | Get player info |
 
 ### Player Control
-
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| PATCH | `/v4/sessions/{sessionId}/players/{guildId}` | Update player (volume, filters) |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/connect` | Connect to voice channel |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/disconnect` | Disconnect from voice |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/destroy` | Destroy player |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/stop` | Stop playback |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/pause` | Pause playback |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/resume` | Resume playback |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/seek` | Seek to position |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/volume` | Update volume |
-| POST | `/v4/sessions/{sessionId}/players/{guildId}/filters` | Update filters |
+| `PATCH` | `/v4/sessions/{sessionId}/players/{guildId}` | Update player |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/connect` | Connect to voice |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/disconnect` | Disconnect |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/destroy` | Destroy player |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/stop` | Stop playback |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/pause` | Pause playback |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/resume` | Resume playback |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/seek` | Seek position |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/volume` | Update volume |
+| `POST` | `/v4/sessions/{sessionId}/players/{guildId}/filters` | Update filters |
 
-### Track Loading
-
+### System
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/v4/loadtracks?identifier={query}` | Load tracks |
+| `GET` | `/version` | Version info |
+| `GET` | `/v4/info` | Node info |
+| `GET` | `/v4/loadtracks?identifier={query}` | Load tracks |
+| `GET` | `/metrics` | Prometheus metrics |
 
-## WebSocket API
+---
 
-Connect to `ws://host:port/v4/websocket` for real-time control.
-
-### Client Identification
-
-```json
-{
-  "op": "identify",
-  "serverId": "node-1",
-  "sessionId": "main",
-  "timeout": 30000,
-  "resumed": false
-}
-```
-
-### Inbound Operations
-
-| Op | Description |
-|----|-------------|
-| `play` | Start playing a track |
-| `stop` | Stop playback |
-| `pause` | Pause/resume playback |
-| `volume` | Set volume |
-| `seek` | Seek to position |
-| `filters` | Update audio filters |
-| `voice` | Update voice state |
-| `destroyPlayer` | Destroy player |
-
-### Outbound Events
+## 🎛️ WebSocket Events
 
 | Event | Description |
 |-------|-------------|
@@ -186,89 +196,74 @@ Connect to `ws://host:port/v4/websocket` for real-time control.
 | `TrackEndEvent` | Track ended |
 | `TrackExceptionEvent` | Track error |
 | `TrackStuckEvent` | Track stuck |
-| `WebSocketClosedEvent` | WebSocket connection closed |
+| `WebSocketClosedEvent` | Connection closed |
 | `PlayerKillEvent` | Player killed |
 
-## Docker Deployment
+### Connection Flow
+1. Connect to `ws://host:port/v4/websocket`
+2. Send `identify` payload with `serverId`, `sessionId`, `timeout`
+3. Receive `ready` event
+4. Send player operations (play, pause, volume, etc.)
+
+---
+
+## 🔌 Plugin Development
+
+Create custom plugins with lifecycle hooks:
+
+```rust
+pub struct MyPlugin;
+
+#[async_trait::async_trait]
+impl Plugin for MyPlugin {
+    fn name(&self) -> &str { "my-plugin" }
+    async fn on_load(&self) -> Result<()> { Ok(()) }
+    async fn on_enable(&self) -> Result<()> { Ok(()) }
+    async fn on_track_start(&self, guild_id: &str, track: serde_json::Value) -> Result<()> { Ok(()) }
+}
+```
+
+See [PLUGIN_GUIDE.md](PLUGIN_GUIDE.md) for full documentation.
+
+---
+
+## 📊 Performance
+
+| Metric | Target |
+|--------|--------|
+| RAM per player | &lt; 50 MB |
+| CPU per player | &lt; 5% |
+| Concurrent players | 1000+ |
+| Control latency | &lt; 100 ms |
+| Track load latency | &lt; 200 ms |
+
+---
+
+## 🐳 Docker Deployment
 
 ```bash
 docker-compose up -d
 ```
 
-## Development
-
-### Run Tests
+Or build manually:
 
 ```bash
-cargo test
+docker build -t rust-lavalink .
+docker run -p 2333:2333 -v ./application.yml:/app/application.yml rust-lavalink
 ```
 
-### Run Clippy
+---
 
-```bash
-cargo clippy -- -D warnings
-```
+## 📜 License
 
-### Format Code
+MIT License - see [LICENSE](LICENSE) for details.
 
-```bash
-cargo fmt
-```
+---
 
-## Project Structure
+<div align="center">
 
-```
-rust-lavalink/
-├── src/
-│   ├── main.rs              # Entry point
-│   ├── lib.rs               # Library root
-│   ├── config/              # Configuration modules
-│   ├── api/                 # REST & WebSocket API
-│   ├── audio/               # Audio pipeline
-│   ├── voice/               # Discord voice protocol
-│   ├── source/              # Audio sources
-│   ├── session/             # Session & player management
-│   ├── events/              # Event system
-│   ├── manager/             # Node & stats management
-│   ├── plugin/              # Plugin system
-│   ├── metrics/             # Prometheus metrics
-│   └── util/                # Utilities (crypto, json, time)
-├── tests/                   # Integration tests
-├── docker/                  # Docker files
-├── examples/                # Example configs and plugins
-├── plugins/                 # Plugin directory
-├── Cargo.toml
-├── application.yml
-└── README.md
-```
+**Built with ❤️ by the NEXORA Team**
 
-## Performance
+[⭐ Star this repo](https://github.com/nexora/rust-lavalink) · [🍴 Fork](https://github.com/nexora/rust-lavalink/fork) · [🐛 Report Bug](https://github.com/nexora/rust-lavalink/issues)
 
-- Target: <50MB RAM per player
-- Target: <5% CPU per player
-- Supports 1000+ concurrent players per node
-- Sub-100ms latency for player control operations
-- Sub-200ms latency for track loading
-
-## Security
-
-- Basic Auth with constant-time comparison
-- TLS 1.3 support
-- Rate limiting (token bucket)
-- IP whitelisting
-- SSRF protection
-- Input validation on all endpoints
-
-## License
-
-MIT License
-
-## Migration from Lavalink v4
-
-rust-lavalink is designed to be a drop-in replacement for Lavalink v4. All REST API endpoints and WebSocket operations are compatible. Configure your Discord bot to point to this node instead of your Lavalink v4 instance.
-
-Key differences:
-- Written in Rust (single binary, no JVM required)
-- Lower memory and CPU usage
-- Same API endpoints and WebSocket protocol
-- Same configuration format (YAML)
+</div>

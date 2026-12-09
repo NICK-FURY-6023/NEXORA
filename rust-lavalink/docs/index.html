@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>rust-lavalink | Lavalink v4 Compatible Audio Node for Discord</title>
+    <meta name="description" content="Production-ready Lavalink v4 compatible audio streaming node for Discord written in Rust">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --secondary: #ec4899;
+            --accent: #06b6d4;
+            --dark: #0f172a;
+            --dark-light: #1e293b;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --bg: #020617;
+            --card: rgba(30, 41, 59, 0.6);
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        /* Animated Background */
+        .bg-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: linear-gradient(45deg, #0f172a 0%, #1e1b4b 25%, #0f172a 50%, #1e1b4b 75%, #0f172a 100%);
+            background-size: 200% 200%;
+            animation: gradientMove 15s ease infinite;
+        }
+
+        .bg-grid {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background-image: 
+                linear-gradient(rgba(99, 102, 241, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(99, 102, 241, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            opacity: 0.5;
+        }
+
+        @keyframes gradientMove {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .audio-wave {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            z-index: -1;
+            opacity: 0.3;
+            background: linear-gradient(to bottom, transparent 0%, var(--dark) 100%);
+            mask-image: linear-gradient(to bottom, transparent 0%, black 100%);
+        }
+
+        .wave-bar {
+            position: absolute;
+            bottom: 0;
+            width: 4px;
+            background: linear-gradient(to top, var(--primary), var(--accent));
+            animation: wave 1.5s ease-in-out infinite;
+        }
+
+        @keyframes wave {
+            0%, 100% { height: 20%; }
+            50% { height: 80%; }
+        }
+
+        /* Navigation */
+        nav {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            padding: 1.5rem 5%;
+            z-index: 100;
+            backdrop-filter: blur(12px);
+            background: rgba(15, 23, 42, 0.8);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            font-size: 1.5rem;
+            color: var(--text);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            color: white;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+            list-style: none;
+        }
+
+        .nav-links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.95rem;
+            transition: color 0.3s;
+        }
+
+        .nav-links a:hover {
+            color: var(--primary);
+        }
+
+        .nav-btn {
+            background: var(--primary);
+            color: white;
+            padding: 0.6rem 1.2rem;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+            border: none;
+            cursor: pointer;
+        }
+
+        .nav-btn:hover {
+            background: var(--primary-dark);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        /* Hero Section */
+        .hero {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 5rem 5% 3rem;
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 50px;
+            color: var(--primary);
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 2rem;
+            backdrop-filter: blur(8px);
+        }
+
+        .hero h1 {
+            font-size: clamp(2.5rem, 5vw, 4.5rem);
+            font-weight: 800;
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        .hero h1 .gradient-text {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            font-size: 1.25rem;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin-bottom: 2.5rem;
+            line-height: 1.7;
+        }
+
+        .hero-actions {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 1rem;
+            transition: all 0.3s;
+            border: none;
+            cursor: pointer;
+            display: inline-block;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(99, 102, 241, 0.4);
+        }
+
+        .btn-secondary {
+            background: var(--card);
+            color: var(--text);
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 1rem;
+            transition: all 0.3s;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: inline-block;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateY(-3px);
+        }
+
+        /* Stats Section */
+        .stats {
+            background: var(--dark-light);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 3rem 5%;
+            margin: 4rem auto;
+            max-width: 1200px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 2rem;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .stat-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--primary);
+        }
+
+        .stat-label {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-icon {
+            font-size: 1.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        /* Features Section */
+        .features {
+            padding: 5rem 5%;
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        .section-header {
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+
+        .section-header h2 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        .section-header p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 2rem;
+        }
+
+        .feature-card {
+            background: var(--card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 2.5rem;
+            transition: all 0.3s;
+            backdrop-filter: blur(8px);
+        }
+
+        .feature-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .feature-icon {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .feature-card h3 {
+            font-size: 1.25rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .feature-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        /* Architecture Diagram */
+        .architecture {
+            padding: 5rem 5%;
+            background: var(--dark-light);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            position: relative;
+            z-index: 1;
+        }
+
+        .arch-diagram {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: var(--card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 3rem;
+            backdrop-filter: blur(12px);
+        }
+
+        .arch-row {
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+            margin-bottom: 3rem;
+        }
+
+        .arch-box {
+            flex: 1;
+            background: var(--glass);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            padding: 1.5rem;
+            position: relative;
+        }
+
+        .arch-box h4 {
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .arch-box p {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin: 0;
+        }
+
+        .arch-arrow {
+            font-size: 1.5rem;
+            color: var(--accent);
+            font-weight: bold;
+        }
+
+        .arch-box.mini {
+            flex: 0.5;
+            padding: 1rem;
+            font-size: 0.85rem;
+        }
+
+        /* Quick Start */
+        .quickstart {
+            padding: 5rem 5%;
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        .code-block {
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            position: relative;
+        }
+
+        .code-block::before {
+            content: "$";
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            color: var(--accent);
+        }
+
+        .code-line {
+            padding-left: 2.5rem;
+            margin: 0.25rem 0;
+        }
+
+        .code-keyword { color: #ff7b72; }
+        .code-string { color: #a5d6ff; }
+        .code-comment { color: #8b949e; font-style: italic; }
+        .code-func { color: #d2a8ff; }
+        .code-bool { color: #ff97ff; }
+
+        /* Footer */
+        footer {
+            padding: 3rem 5%;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            text-align: center;
+            position: relative;
+            z-index: 1;
+        }
+
+        .footer-links {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .footer-links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: color 0.3s;
+        }
+
+        .footer-links a:hover {
+            color: var(--primary);
+        }
+
+        .footer-text {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .nav-links { display: none; }
+            .hero h1 { font-size: 2.5rem; }
+            .arch-row { flex-direction: column; gap: 1rem; }
+            .arch-box.mini { flex: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation"></div>
+    <div class="bg-grid"></div>
+    <div class="audio-wave">
+        <div class="wave-bar" style="left: 10%; animation-delay: 0s;"></div>
+        <div class="wave-bar" style="left: 20%; animation-delay: 0.2s;"></div>
+        <div class="wave-bar" style="left: 30%; animation-delay: 0.4s;"></div>
+        <div class="wave-bar" style="left: 40%; animation-delay: 0.6s;"></div>
+        <div class="wave-bar" style="left: 50%; animation-delay: 0.8s;"></div>
+        <div class="wave-bar" style="left: 60%; animation-delay: 1s;"></div>
+        <div class="wave-bar" style="left: 70%; animation-delay: 1.2s;"></div>
+        <div class="wave-bar" style="left: 80%; animation-delay: 1.4s;"></div>
+        <div class="wave-bar" style="left: 90%; animation-delay: 1.6s;"></div>
+    </div>
+
+    <nav>
+        <div class="nav-container">
+            <a href="#" class="logo">
+                <div class="logo-icon">RL</div>
+                rust-lavalink
+            </a>
+            <ul class="nav-links">
+                <li><a href="#features">Features</a></li>
+                <li><a href="#architecture">Architecture</a></li>
+                <li><a href="#quickstart">Quick Start</a></li>
+                <li><a href="benchmarks.html">Benchmarks</a></li>
+                <li><a href="#api">API</a></li>
+            </ul>
+            <a href="https://github.com/nexora/rust-lavalink" class="nav-btn">GitHub</a>
+        </div>
+    </nav>
+
+    <section class="hero">
+        <div class="hero-badge">
+            <span>●</span> Lavalink v4 Compatible
+        </div>
+        <h1>Audio Streaming for<br><span class="gradient-text">Discord</span>, Built in Rust</h1>
+        <p>A production-ready, standalone audio streaming node that's 100% API-compatible with Lavalink v4. Handle 1000+ concurrent guilds with sub-100ms latency.</p>
+        <div class="hero-actions">
+            <a href="#quickstart" class="btn-primary">Get Started</a>
+            <a href="https://github.com/nexora/rust-lavalink" class="btn-secondary">View on GitHub</a>
+        </div>
+    </section>
+
+    <section class="stats">
+        <div class="stats-grid">
+            <div class="stat-item">
+                <div class="stat-icon">⚡</div>
+                <div class="stat-number">&lt;100ms</div>
+                <div class="stat-label">Control Latency</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">🎵</div>
+                <div class="stat-number">1000+</div>
+                <div class="stat-label">Concurrent Guilds</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">💾</div>
+                <div class="stat-number">&lt;50MB</div>
+                <div class="stat-label">RAM Per Player</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">🔧</div>
+                <div class="stat-number">11+</div>
+                <div class="stat-label">Audio Filters</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">🌐</div>
+                <div class="stat-number">100%</div>
+                <div class="stat-label">API Compatible</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">🦀</div>
+                <div class="stat-number">100%</div>
+                <div class="stat-label">Rust</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="features" id="features">
+        <div class="section-header">
+            <h2>Powerful Features</h2>
+            <p>Everything you need for professional Discord audio streaming</p>
+        </div>
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon">🎧</div>
+                <h3>Discord Voice Protocol</h3>
+                <p>Full Discord voice gateway implementation with DAVE encryption (XSalsa20-Poly1305), UDP audio transmission, and voice state management.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🎛️</div>
+                <h3>Real-time Filters</h3>
+                <p>Equalizer, Timescale, Tremolo, Vibrato, Rotation, Channel Mix, Low Pass, Distortion, Compression, and more - all in real-time.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">📡</div>
+                <h3>Multiple Sources</h3>
+                <p>YouTube, SoundCloud, Twitch, HTTP/HTTPS streams, and local files with automatic source detection.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔌</div>
+                <h3>Plugin System</h3>
+                <p>Dynamic plugin loading with lifecycle hooks for custom sources, filters, and event listeners.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">📊</div>
+                <h3>Prometheus Metrics</h3>
+                <p>Built-in Prometheus endpoint with player count, CPU/memory usage, frame stats, and error tracking.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔒</div>
+                <h3>Security First</h3>
+                <p>Basic Auth with constant-time comparison, TLS 1.3, rate limiting, SSRF protection, and input validation.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="architecture" id="architecture">
+        <div class="section-header" style="text-align: left;">
+            <h2>System Architecture</h2>
+            <p>Standalone node architecture designed for high-performance audio streaming</p>
+        </div>
+        <div class="arch-diagram">
+            <div class="arch-row">
+                <div class="arch-box">
+                    <h4>Discord Bot</h4>
+                    <p>REST API & WebSocket client</p>
+                </div>
+                <div class="arch-arrow">→</div>
+                <div class="arch-box">
+                    <h4>rust-lavalink Node</h4>
+                    <p>REST API + WebSocket Control</p>
+                </div>
+            </div>
+            <div class="arch-row">
+                <div class="arch-box mini">
+                    <h4>Session Manager</h4>
+                    <p>Isolated guild sessions</p>
+                </div>
+                <div class="arch-box mini">
+                    <h4>Source Manager</h4>
+                    <p>YouTube, SC, Twitch, HTTP</p>
+                </div>
+                <div class="arch-box mini">
+                    <h4>Audio Pipeline</h4>
+                    <p>Decode → Filter → Encode</p>
+                </div>
+                <div class="arch-box mini">
+                    <h4>Voice Gateway</h4>
+                    <p>Discord DAVE Encryption</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="quickstart" id="quickstart">
+        <div class="section-header">
+            <h2>Quick Start</h2>
+            <p>Get rust-lavalink running in minutes</p>
+        </div>
+        <div class="code-block">
+            <div class="code-line"><span class="code-comment"># 1. Clone the repository</span></div>
+            <div class="code-line"><span class="code-func">git clone</span> https://github.com/nexora/rust-lavalink.git</div>
+            <div class="code-line"><span class="code-func">cd</span> rust-lavalink</div>
+            <div class="code-line"></div>
+            <div class="code-line"><span class="code-comment"># 2. Build in release mode</span></div>
+            <div class="code-line">cargo build --release</div>
+            <div class="code-line"></div>
+            <div class="code-line"><span class="code-comment"># 3. Run with config</span></div>
+            <div class="code-line">./target/release/rust-lavalink --config application.yml</div>
+        </div>
+        <div class="code-block">
+            <div class="code-line"><span class="code-comment"># 4. Verify node is running</span></div>
+            <div class="code-line">curl http://localhost:2333/version</div>
+            <div class="code-line"></div>
+            <div class="code-line"><span class="code-comment"># Expected output:</span></div>
+            <div class="code-line"><span class="code-string">{"version":"4.0.0","build":null}</span></div>
+        </div>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <a href="https://github.com/nexora/rust-lavalink#readme" class="btn-primary">Full Documentation</a>
+            <a href="https://github.com/nexora/rust-lavalink#configuration" class="btn-secondary">Config Reference</a>
+        </div>
+    </section>
+
+    <footer>
+        <div class="footer-links">
+            <a href="#features">Features</a>
+            <a href="#architecture">Architecture</a>
+            <a href="#quickstart">Quick Start</a>
+            <a href="https://github.com/nexora/rust-lavalink">GitHub</a>
+            <a href="https://github.com/nexora/rust-lavalink/issues">Issues</a>
+        </div>
+        <div class="footer-text">
+            &copy; 2026 NEXORA Team. Built with ❤️ in Rust.<br>
+            <a href="https://discord.gg/nexora" style="color: var(--primary); text-decoration: none;">Join Discord Community</a>
+        </div>
+    </footer>
+</body>
+</html>
