@@ -1,0 +1,88 @@
+# rust-lavalink configuration file
+# Lavalink v4 compatible configuration
+
+server:
+  host: "0.0.0.0"
+  port: 2333
+  address: ""
+  password: "youshallnotpass"
+  
+  # SSL/TLS configuration
+  ssl:
+    enabled: false
+    certificate: ""
+    key: ""
+    lets-encrypt: false
+  
+  # CORS configuration
+  cors:
+    enabled: true
+    allowed-origins:
+      - "*"
+  
+  # Rate limiting configuration
+  rate-limit:
+    enabled: true
+    requests-per-second: 100
+    burst: 200
+
+lavalink:
+  sources:
+    youtube: true
+    soundcloud: true
+    twitch: true
+    http: true
+    local: true
+  
+  # Buffer duration in milliseconds
+  buffer-duration-ms: 5000
+  
+  # Frame buffer size
+  frame-buffer-size: 4096
+
+plugins:
+  youtube:
+    enabled: true
+    oauth-client-id: ""
+    oauth-client-secret: ""
+    client-order:
+      - "music"
+      - "android"
+      - "ios"
+      - "tv"
+      - "web"
+  
+  dynamic-loading: false
+  plugin-dir: "./plugins"
+
+logging:
+  file:
+    enabled: false
+    path: "logs/lavalink.log"
+    timeout: "1d"
+    max-size: "100MB"
+  
+  level: "info"
+  
+  logback:
+    rolling-policy:
+      file-name-pattern: "logs/lavalink.%d{yyyy-MM-dd}.log"
+      max-history: 30
+
+metrics:
+  prometheus: true
+  path: "/metrics"
+  sentry-dsn: ""
+  sentry-environment: ""
+
+# Session configuration
+session:
+  default-id: "main"
+  timeout-seconds: 30
+
+# Player defaults
+player:
+  default-volume: 100
+  opus-bitrate: 128
+  frame-buffer-ms: 5000
+  player-timeout-seconds: 300

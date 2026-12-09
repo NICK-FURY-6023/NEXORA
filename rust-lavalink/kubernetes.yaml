@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rust-lavalink
+  labels:
+    app: rust-lavalink
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rust-lavalink
+  template:
+    metadata:
+      labels:
+        app: rust-lavalink
+    spec:
+      containers:
+      - name: rust-lavalink
+        image: rust-lavalink:latest
+        ports:
+        - containerPort: 2333
+          name: http
+        - containerPort: 8080
+          name: metrics
+        volumeMounts:
+        - name: config
+          mountPath: /app/application.yml
+          subPath: application.yml
+        - name: plugins
+          mountPath: /app/plugins
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /version
+            port: 2333
+          initialDelaySeconds: 10
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /version
+            port: 2333
+          initialDelaySeconds: 5
+          periodSeconds: 10
+      volumes:
+      - name: config
+        configMap:
+          name: rust-lavalink-config
+      - name: plugins
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rust-lavalink
+  labels:
+    app: rust-lavalink
+spec:
+  type: ClusterIP
+  ports:
+  - port: 2333
+    targetPort: 2333
+    name: http
+  - port: 8080
+    targetPort: 8080
+    name: metrics
+  selector:
+    app: rust-lavalink
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rust-lavalink-config
+data:
+  application.yml: |
+    server:
+      host: "0.0.0.0"
+      port: 2333
+      password: "youshallnotpass"
+    lavalink:
+      sources:
+        youtube: true
+        soundcloud: true
+        twitch: true
+        http: true
+        local: true
+    plugins:
+      youtube:
+        enabled: true
+    logging:
+      level: "info"
+    metrics:
+      prometheus: true

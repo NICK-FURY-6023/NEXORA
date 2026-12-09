@@ -1,0 +1,25 @@
+[Unit]
+Description=rust-lavalink - Lavalink v4 compatible audio streaming node for Discord
+After=network.target
+
+[Service]
+Type=simple
+User=lavalink
+Group=lavalink
+WorkingDirectory=/opt/rust-lavalink
+ExecStart=/opt/rust-lavalink/target/release/rust-lavalink --config /opt/rust-lavalink/application.yml
+ExecStop=/bin/kill -SIGTERM $MAINPID
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/rust-lavalink/logs /opt/rust-lavalink/plugins
+
+LimitNOFILE=65536
+LimitNPROC=4096
+
+[Install]
+WantedBy=multi-user.target

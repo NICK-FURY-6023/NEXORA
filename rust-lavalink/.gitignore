@@ -1,0 +1,14 @@
+/target
+/.vscode
+/*.rs.bak
+*.log
+logs/
+plugins/*.so
+plugins/*.dll
+plugins/*.dylib
+.DS_Thumbs
+.env
+*.pem
+*.key
+*.crt
+coverage/
