@@ -1,0 +1,18 @@
+services:
+  lavalink-rs:
+    build:
+      context: .
+    image: lavalink-rs:local
+    restart: unless-stopped
+    ports:
+      - "2333:2333"
+    environment:
+      LAVALINK_SERVER_PASSWORD: "${LAVALINK_SERVER_PASSWORD:-}"
+      LAVALINK_LOG_LEVEL: "${LAVALINK_LOG_LEVEL:-INFO}"
+    volumes:
+      - ./application.yml:/app/application.yml:ro
+      - ./plugins:/app/plugins:ro
+      - lavalink-logs:/app/logs
+
+volumes:
+  lavalink-logs:

@@ -1,0 +1,1715 @@
+openapi: 3.0.3
+info:
+  title: lavalink-rs REST API
+  description: |
+    REST surface of `lavalink-rs`, a Lavalink v4-compatible audio streaming node written in Rust.
+
+    The node serves HTTP and the control WebSocket on a single port. The WebSocket endpoint is
+    `/v4/websocket` and is described at the bottom of this document; its frame protocol is not
+    expressible in OpenAPI.
+
+    ### Authentication
+
+    When `server.password` is configured to a non-empty value, protected routes require the
+    password in the `Authorization` header. Both a raw password and an HTTP Basic credential are
+    accepted; for Basic, the password is the part after the first `:` in the decoded value.
+
+    `/version` and `/health` are always public.
+
+    ### Errors
+
+    Every error response uses the Lavalink error envelope:
+
+    ```json
+    { "error": { "severity": "common", "message": "..." } }
+    ```
+
+    `severity` is one of `common`, `suspicious`, or `fault`. An optional `cause` field carries the
+    root cause. The Lavalink v3 `type` field is not emitted by this node.
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  contact:
+    name: lavalink-rs
+servers:
+  - url: http://localhost:2333
+    description: Default local listener
+
+tags:
+  - name: Node
+    description: Node-level information and health.
+  - name: Tracks
+    description: Track loading and decoding.
+  - name: Sessions
+    description: Session lifecycle and statistics.
+  - name: Players
+    description: Per-guild player control.
+  - name: WebSocket
+    description: Control WebSocket upgrade endpoint.
+
+paths:
+  /version:
+    get:
+      tags: [Node]
+      summary: Node version
+        description: Returns the node version as a plain-text string. Public route.
+      operationId: getVersion
+      security: []
+      responses:
+        '200':
+          description: Node version.
+          content:
+              text/plain:
+              schema:
+                  type: string
+              examples:
+                default:
+                    value: 0.1.0
+
+  /health:
+    get:
+      tags: [Node]
+      summary: Node health
+      description: Returns a health snapshot. Public route.
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Health snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /metrics:
+    get:
+      tags: [Node]
+      summary: Prometheus metrics
+      description: |
+        Returns the Prometheus text exposition of the node's metrics. Returns `404` when
+        `metrics.enabled` or `metrics.prometheus.enabled` is `false`.
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Prometheus exposition text.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The metrics endpoint is disabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/info:
+    get:
+      tags: [Node]
+      summary: Node information
+      description: |
+        Returns the node version, build timestamp, git information, platform, the registered source
+        managers, the loaded plugins, and the server resume settings.
+      operationId: getNodeInfo
+      responses:
+        '200':
+          description: Node information.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/loadtracks:
+    get:
+      tags: [Tracks]
+      summary: Load a track by identifier
+      description: |
+        Resolves an identifier through the registered source managers. The identifier is trimmed,
+        must not be empty, and must not exceed 2048 characters. A source failure is reported as
+        HTTP `200` with a `loadType: error` result rather than as an HTTP error.
+      operationId: loadTracksGet
+      parameters:
+        - name: identifier
+          in: query
+          required: true
+          description: Source identifier, URL, or search query.
+          schema:
+            type: string
+            maxLength: 2048
+          example: ytsearch:never gonna give you up
+      responses:
+        '200':
+          description: Load result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    post:
+      tags: [Tracks]
+      summary: Load a track by identifier
+      description: |
+        Resolves an identifier through the registered source managers. `restParams` is accepted for
+        Lavalink compatibility but is not applied to the load path.
+      operationId: loadTracksPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoadTracksRequest'
+            examples:
+              default:
+                value:
+                  identifier: ytsearch:never gonna give you up
+                  restParams:
+                    seeksBack: 0
+                    noDecoding: false
+                    decoderMode: false
+      responses:
+        '200':
+          description: Load result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/decodetrack:
+    get:
+      tags: [Tracks]
+      summary: Decode one encoded track
+      description: Decodes a single opaque encoded track string.
+      operationId: decodeTrackGet
+      parameters:
+        - name: encodedTrack
+          in: query
+          required: true
+          description: Base64 encoded track string.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Decoded track metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecodedTrack'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    post:
+      tags: [Tracks]
+      summary: Decode one encoded track
+      description: Decodes a single opaque encoded track string.
+      operationId: decodeTrackPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecodeTrackRequest'
+      responses:
+        '200':
+          description: Decoded track metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecodedTrack'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/decodetracks:
+    post:
+      tags: [Tracks]
+      summary: Decode a batch of encoded tracks
+      description: Decodes several opaque encoded track strings in one call.
+      operationId: decodeTracksPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecodeTracksRequest'
+      responses:
+        '200':
+          description: Decoded track metadata, wrapped in a `data` array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecodeTracksResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Sessions]
+      summary: Read a session
+      operationId: getSession
+      responses:
+        '200':
+          description: Session state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionInfo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    patch:
+      tags: [Sessions]
+      summary: Update a session
+      description: |
+        Updates the `resuming` flag and/or the resume `timeout` in milliseconds. The session is
+        created when it does not exist yet.
+      operationId: updateSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSessionRequest'
+      responses:
+        '200':
+          description: Updated session state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionInfo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    delete:
+      tags: [Sessions]
+      summary: Destroy a session
+      description: Destroys the session and all of its players.
+      operationId: destroySession
+      responses:
+        '204':
+          description: Session destroyed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/stats:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Sessions]
+      summary: Session statistics
+      description: |
+        Returns aggregate statistics. `uptime`, `framesSent`, and `framesDeferred` are node-wide
+        counters, not per-session values.
+      operationId: getSessionStats
+      responses:
+        '200':
+          description: Session statistics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionStats'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Players]
+      summary: List players
+      operationId: listPlayers
+      responses:
+        '200':
+          description: Players in the session, sorted by guild id.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    get:
+      tags: [Players]
+      summary: Read a player
+      operationId: getPlayer
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    patch:
+      tags: [Players]
+      summary: Update a player
+      description: |
+        Updates any combination of volume, filters, paused state, playback position, current
+        track, and user data. The player is created when it does not exist yet. A volume above
+        `1000` is rejected with `400`.
+      operationId: updatePlayer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePlayerRequest'
+      responses:
+        '200':
+          description: Updated player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    delete:
+      tags: [Players]
+      summary: Destroy a player
+      description: Destroys the player, disconnects its voice connection, and emits a kill event.
+      operationId: deletePlayer
+      responses:
+        '204':
+          description: Player destroyed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/stats:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    get:
+      tags: [Players]
+      summary: Player statistics
+      description: |
+        Returns frame counters and the current playback position. `framesSent` and
+        `framesDeferred` are node-wide counters. `cpuUsage` and `memoryUsage` are always reported
+        as `0.0` and `0`.
+      operationId: getPlayerStats
+      responses:
+        '200':
+          description: Player statistics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerStats'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/play:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Play a track
+      description: |
+        Starts a track on the player. `track` accepts an encoded track string, a `{"encoded": "..."}`
+        object, or a full track object. A volume above `1000` is rejected with `400`. Playback only
+        starts when the player is already connected to a voice channel; otherwise the track is
+        stored and a track-start event is published.
+      operationId: playTrack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayRequest'
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/connect:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Connect to a voice channel
+      description: |
+        Connects the player to a Discord voice channel. `channelId` accepts a JSON number or a
+        JSON string. The `options` object carries the voice gateway endpoint, session id, token,
+        self mute/deaf flags, and the bot's user id.
+      operationId: connectPlayer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectRequest'
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/disconnect:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Disconnect from the voice channel
+      operationId: disconnectPlayer
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/destroy:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Destroy a player
+      description: Alias of `DELETE /v4/sessions/{session_id}/players/{guild_id}`.
+      operationId: destroyPlayer
+      responses:
+        '204':
+          description: Player destroyed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/stop:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Stop playback
+      description: Clears the current track and the queue, and publishes a track-end event.
+      operationId: stopPlayer
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/pause:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Pause playback
+      description: |
+        Pauses the player. The request body is optional; when omitted the player is paused, and
+        when present `{"paused": false}` resumes instead.
+      operationId: pausePlayer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
+            examples:
+              pause:
+                value:
+                  paused: true
+              resume:
+                value:
+                  paused: false
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/resume:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Resume playback
+      operationId: resumePlayer
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/seek:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Seek
+      description: Seeks to a position in milliseconds.
+      operationId: seekPlayer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeekRequest'
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/volume:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Set the volume
+      description: Sets the player volume. Values above `1000` are rejected with `400`.
+      operationId: setVolume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VolumeRequest'
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/filters:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Replace the filter chain
+      operationId: setFilters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FiltersRequest'
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/sessions/{session_id}/players/{guild_id}/changeSlider:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/GuildId'
+    post:
+      tags: [Players]
+      summary: Change the volume slider
+      description: Lavalink v3-compatible alias of the volume route.
+      operationId: changeSlider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VolumeRequest'
+      responses:
+        '200':
+          description: Player state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v4/websocket:
+    get:
+      tags: [WebSocket]
+      summary: Control WebSocket upgrade
+      description: |
+        Upgrades the connection to the Lavalink control WebSocket.
+
+        The client must send an `identify` operation before any other operation is accepted. The
+        node replies with a `ready` frame:
+
+        ```json
+        { "op": "ready", "resumed": false, "sessionId": "main" }
+        ```
+
+        Operations sent before identification are answered with a `WebSocketClosedEvent` carrying
+        code `4001`. A `resume` operation for an unknown session is answered with code `4009`. A
+        `stats` frame is sent every five seconds.
+      operationId: websocketUpgrade
+      responses:
+        '101':
+          description: Switching protocols to the control WebSocket.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+components:
+  securitySchemes:
+    Authorization:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: |
+        The Lavalink password. Either the raw password, or an HTTP Basic credential whose password
+        is the part after the first `:` in the decoded value. The header is only required when
+        `server.password` is configured to a non-empty value.
+
+  parameters:
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      description: |
+        Session identifier. Must be non-empty, at most 128 bytes, and contain only the characters
+        `A-Z`, `a-z`, `0-9`, `-`, `_`, `:`, and `.`.
+      schema:
+        type: string
+        maxLength: 128
+        pattern: '^[A-Za-z0-9\-_:.]+$'
+    GuildId:
+      name: guild_id
+      in: path
+      required: true
+      description: Discord guild snowflake. Must not be `0`.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: The request was malformed or semantically invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              severity: common
+              message: volume must be between 0 and 1000
+    Unauthorized:
+      description: The `Authorization` header is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              severity: common
+              message: missing Authorization header
+    Forbidden:
+      description: The client IP is not allowed, or could not be determined.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              severity: common
+              message: client IP address is not allowed
+    NotFound:
+      description: The requested resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              severity: common
+              message: session main was not found
+    RateLimited:
+      description: The per-IP request rate limit was exceeded.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              severity: common
+              message: request rate limit exceeded
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/LavalinkException'
+      example:
+        error:
+          severity: common
+          message: session main was not found
+
+    LavalinkException:
+      type: object
+      required: [severity, message]
+      properties:
+        severity:
+          type: string
+          description: Failure classification.
+          enum: [common, suspicious, fault]
+        message:
+          type: string
+          description: Human-readable error message.
+        cause:
+          type: string
+          description: Optional root cause.
+          nullable: true
+
+    Health:
+      type: object
+      required: [status, version, uptime, sessions, players]
+      properties:
+        status:
+          type: string
+          example: ok
+        version:
+          type: string
+          example: 0.1.0
+        uptime:
+          type: integer
+          format: int64
+          description: Node uptime in milliseconds.
+        sessions:
+          type: integer
+          format: int64
+          description: Number of live sessions.
+        players:
+          type: integer
+          format: int64
+          description: Number of live players.
+
+    VersionInfo:
+      type: object
+      required: [major, minor, patch, build]
+      properties:
+        major:
+          type: integer
+          format: int32
+        minor:
+          type: integer
+          format: int32
+        patch:
+          type: integer
+          format: int32
+        preRelease:
+          type: string
+          nullable: true
+          description: Optional pre-release identifier.
+        build:
+          type: integer
+          format: int32
+
+    GitInfo:
+      type: object
+      required: [commit, branch]
+      properties:
+        commit:
+          type: string
+          description: Commit hash from `LAVALINK_GIT_COMMIT`, or `unknown`.
+        branch:
+          type: string
+          description: Branch name from `LAVALINK_GIT_BRANCH`, or `main`.
+
+    ServerInfo:
+      type: object
+      required: [resuming, resumingTimeout]
+      properties:
+        resuming:
+          type: boolean
+          description: Whether sessions may be resumed.
+        resumingTimeout:
+          type: integer
+          format: int64
+          description: Resume timeout in seconds, derived from `player-timeout-ms`.
+
+    NodeInfo:
+      type: object
+      required: [version, buildTime, git, jvm, platform, sourceManagers, plugins, server]
+      properties:
+        version:
+          $ref: '#/components/schemas/VersionInfo'
+        buildTime:
+          type: integer
+          format: int64
+          description: Build timestamp in milliseconds since the Unix epoch.
+        git:
+          $ref: '#/components/schemas/GitInfo'
+        jvm:
+          type: boolean
+          description: Always `false`; the node is not a JVM application.
+        platform:
+          type: string
+          example: windows x86_64
+        sourceManagers:
+          type: array
+          items:
+            type: string
+        plugins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginManifest'
+        server:
+          $ref: '#/components/schemas/ServerInfo'
+
+    PluginManifest:
+      type: object
+      required: [name, version, capabilities]
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum: [source, filter, events, commands, metrics]
+
+    TrackInfo:
+      type: object
+      required: [identifier, isStream, title, author, length, isSeekable, sourceName]
+      properties:
+        identifier:
+          type: string
+        isStream:
+          type: boolean
+        title:
+          type: string
+        author:
+          type: string
+        length:
+          type: integer
+          format: int64
+          description: Duration in milliseconds.
+        isSeekable:
+          type: boolean
+        uri:
+          type: string
+          nullable: true
+        artUrl:
+          type: string
+          nullable: true
+        sourceName:
+          type: string
+        user_data:
+          nullable: true
+          description: Opaque user data attached to the track.
+
+    PluginInfo:
+      type: object
+      required: [name, sourceName]
+      properties:
+        name:
+          type: string
+        sourceName:
+          type: string
+
+    Track:
+      type: object
+      required: [encoded, info, pluginInfo]
+      properties:
+        encoded:
+          type: string
+          description: Opaque base64 encoded track string.
+        info:
+          $ref: '#/components/schemas/TrackInfo'
+        pluginInfo:
+          $ref: '#/components/schemas/PluginInfo'
+        user_data:
+          nullable: true
+          description: Opaque user data attached to the track.
+
+    DecodedTrack:
+      type: object
+      required: [info, pluginInfo]
+      properties:
+        info:
+          $ref: '#/components/schemas/TrackInfo'
+        pluginInfo:
+          $ref: '#/components/schemas/PluginInfo'
+        userData:
+          nullable: true
+          description: Opaque user data attached to the track.
+
+    LoadResult:
+      type: object
+      required: [loadType, data]
+      properties:
+        loadType:
+          type: string
+          enum: [track, playlist, search, empty, error]
+        data:
+          nullable: true
+          description: |
+            The payload for the selected `loadType`: a track object for `track`, a playlist object
+            for `playlist`, a search result for `search`, an empty object for `empty`, and an error
+            object for `error`.
+      example:
+        loadType: track
+        data:
+          encoded: QAAA...base64...
+          info:
+            identifier: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+            isStream: false
+            title: Example track
+            author: Example artist
+            length: 213000
+            isSeekable: true
+            uri: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+            sourceName: youtube
+          pluginInfo:
+            name: youtube
+            sourceName: youtube
+
+    PlaylistInfo:
+      type: object
+      required: [name, selectedTrack]
+      properties:
+        name:
+          type: string
+        selectedTrack:
+          type: integer
+          format: int64
+
+    PlaylistData:
+      type: object
+      required: [tracks, playlistInfo]
+      properties:
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+        playlistInfo:
+          $ref: '#/components/schemas/PlaylistInfo'
+
+    SearchData:
+      type: object
+      required: [tracks]
+      properties:
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+
+    LoadError:
+      type: object
+      required: [code, message, severity]
+      properties:
+        code:
+          type: integer
+          format: int32
+        message:
+          type: string
+        severity:
+          type: string
+          enum: [common, suspicious, fault]
+
+    RestParams:
+      type: object
+      description: Lavalink decoding parameters. Parsed for compatibility but not applied.
+      properties:
+        seeksBack:
+          type: integer
+          format: int64
+        noDecoding:
+          type: boolean
+        decoderMode:
+          type: boolean
+
+    LoadTracksRequest:
+      type: object
+      required: [identifier]
+      properties:
+        identifier:
+          type: string
+          maxLength: 2048
+        restParams:
+          $ref: '#/components/schemas/RestParams'
+
+    DecodeTrackRequest:
+      type: object
+      required: [encodedTrack]
+      properties:
+        encodedTrack:
+          type: string
+
+    DecodeTracksRequest:
+      type: object
+      required: [tracks]
+      properties:
+        tracks:
+          type: array
+          items:
+            type: string
+
+    DecodeTracksResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecodedTrack'
+
+    SessionInfo:
+      type: object
+      required: [id, resuming, timeout]
+      properties:
+        id:
+          type: string
+        resuming:
+          type: boolean
+        timeout:
+          type: integer
+          format: int64
+          description: Resume timeout in milliseconds.
+
+    UpdateSessionRequest:
+      type: object
+      properties:
+        resuming:
+          type: boolean
+        timeout:
+          type: integer
+          format: int64
+          description: Resume timeout in milliseconds.
+
+    SessionStats:
+      type: object
+      required:
+        [sessionId, players, playingPlayers, totalPlayers, uptime, framesSent, framesDeferred]
+      properties:
+        sessionId:
+          type: string
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerState'
+        playingPlayers:
+          type: integer
+          format: int64
+        totalPlayers:
+          type: integer
+          format: int64
+        uptime:
+          type: integer
+          format: int64
+          description: Node-wide uptime in milliseconds.
+        framesSent:
+          type: integer
+          format: int64
+          description: Node-wide frames sent counter.
+        framesDeferred:
+          type: integer
+          format: int64
+          description: Node-wide frames deferred counter.
+
+    PlayerState:
+      type: object
+      required: [volume, position, paused]
+      properties:
+        track:
+          allOf:
+            - $ref: '#/components/schemas/Track'
+          nullable: true
+        volume:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+        position:
+          type: integer
+          format: int64
+          description: Playback position in milliseconds.
+        paused:
+          type: boolean
+
+    PlayerResponse:
+      type: object
+      required: [guildId, state, filters]
+      properties:
+        guildId:
+          type: string
+          description: Discord guild snowflake, serialised as a string.
+        state:
+          $ref: '#/components/schemas/PlayerState'
+        filters:
+          $ref: '#/components/schemas/Filters'
+
+    PlayerStats:
+      type: object
+      required: [framesSent, framesDeferred, cpuUsage, memoryUsage, position]
+      properties:
+        framesSent:
+          type: integer
+          format: int64
+          description: Node-wide frames sent counter.
+        framesDeferred:
+          type: integer
+          format: int64
+          description: Node-wide frames deferred counter.
+        cpuUsage:
+          type: number
+          format: double
+          description: Always `0.0`.
+        memoryUsage:
+          type: integer
+          format: int64
+          description: Always `0`.
+        position:
+          type: integer
+          format: int64
+          description: Current playback position in milliseconds.
+
+    UpdatePlayerRequest:
+      type: object
+      properties:
+        volume:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+        filters:
+          $ref: '#/components/schemas/Filters'
+        paused:
+          type: boolean
+        position:
+          type: integer
+          format: int64
+          description: Playback position in milliseconds.
+        track:
+          description: 'Encoded track string, `{ "encoded": "..." }`, or a full track object.'
+          nullable: true
+        userData:
+          nullable: true
+          description: Opaque user data.
+
+    PlayRequest:
+      type: object
+      required: [track]
+      properties:
+        track:
+          description: 'Encoded track string, `{ "encoded": "..." }`, or a full track object.'
+        volume:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+        paused:
+          type: boolean
+        position:
+          type: integer
+          format: int64
+          description: Playback position in milliseconds.
+        userData:
+          nullable: true
+          description: Opaque user data.
+
+    ConnectOptions:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          nullable: true
+          description: Discord voice gateway endpoint.
+        sessionId:
+          type: string
+          nullable: true
+        token:
+          type: string
+          nullable: true
+        selfMute:
+          type: boolean
+        selfDeaf:
+          type: boolean
+        userId:
+          type: string
+          nullable: true
+          description: Bot user id, required by the voice gateway handshake.
+
+    ConnectRequest:
+      type: object
+      required: [channelId]
+      properties:
+        channelId:
+          description: Discord voice channel snowflake, as a number or a string.
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 1
+            - type: string
+        options:
+          $ref: '#/components/schemas/ConnectOptions'
+
+    PauseRequest:
+      type: object
+      required: [paused]
+      properties:
+        paused:
+          type: boolean
+
+    SeekRequest:
+      type: object
+      required: [position]
+      properties:
+        position:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Target position in milliseconds.
+
+    VolumeRequest:
+      type: object
+      required: [volume]
+      properties:
+        volume:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+
+    FiltersRequest:
+      type: object
+      required: [filters]
+      properties:
+        filters:
+          $ref: '#/components/schemas/Filters'
+
+    Filters:
+      type: object
+      description: |
+        Complete filter chain. Every filter is optional. The `channelMix`, `lowPass`, and
+        `highPass` keys use camelCase; the remaining filter payloads use the field names shown
+        below, which are snake_case for multi-word fields.
+      properties:
+        volume:
+          type: number
+          format: float
+          nullable: true
+        equalizer:
+          $ref: '#/components/schemas/Equalizer'
+        karaoke:
+          $ref: '#/components/schemas/Karaoke'
+        timescale:
+          $ref: '#/components/schemas/Timescale'
+        tremolo:
+          $ref: '#/components/schemas/Tremolo'
+        vibrato:
+          $ref: '#/components/schemas/Vibrato'
+        distortion:
+          $ref: '#/components/schemas/Distortion'
+        rotation:
+          $ref: '#/components/schemas/Rotation'
+        channelMix:
+          $ref: '#/components/schemas/ChannelMix'
+        lowPass:
+          $ref: '#/components/schemas/LowPass'
+        highPass:
+          $ref: '#/components/schemas/HighPass'
+        compressor:
+          $ref: '#/components/schemas/Compressor'
+
+    Equalizer:
+      type: object
+      required: [bands]
+      properties:
+        bands:
+          type: array
+          items:
+            $ref: '#/components/schemas/EqualizerBand'
+
+    EqualizerBand:
+      type: object
+      required: [band, gain]
+      properties:
+        band:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Band index. Lavalink supports 2, 5, or 15 bands.
+        gain:
+          type: number
+          format: float
+          description: Gain in dB.
+
+    Karaoke:
+      type: object
+      required: [level, mono_level, filter_band, filter_width]
+      properties:
+        level:
+          type: number
+          format: float
+        mono_level:
+          type: number
+          format: float
+        filter_band:
+          type: number
+          format: float
+        filter_width:
+          type: number
+          format: float
+
+    Timescale:
+      type: object
+      required: [speed, pitch, duration]
+      properties:
+        speed:
+          type: number
+          format: float
+        pitch:
+          type: number
+          format: float
+        duration:
+          type: number
+          format: float
+
+    Tremolo:
+      type: object
+      required: [frequency, depth]
+      properties:
+        frequency:
+          type: number
+          format: float
+        depth:
+          type: number
+          format: float
+
+    Vibrato:
+      type: object
+      required: [frequency, depth]
+      properties:
+        frequency:
+          type: number
+          format: float
+        depth:
+          type: number
+          format: float
+
+    Distortion:
+      type: object
+      required: [intensity, offset, scale]
+      properties:
+        intensity:
+          type: number
+          format: float
+        offset:
+          type: number
+          format: float
+        scale:
+          type: number
+          format: float
+
+    Rotation:
+      type: object
+      required: [rotation]
+      properties:
+        rotation:
+          type: number
+          format: float
+
+    ChannelMix:
+      type: object
+      properties:
+        left:
+          type: number
+          format: float
+          nullable: true
+        right:
+          type: number
+          format: float
+          nullable: true
+        mono:
+          type: number
+          format: float
+          nullable: true
+        karaoke_left:
+          type: number
+          format: float
+          nullable: true
+        karaoke_right:
+          type: number
+          format: float
+          nullable: true
+
+    LowPass:
+      type: object
+      required: [cutoff]
+      properties:
+        cutoff:
+          type: number
+          format: float
+          description: Cutoff frequency in Hz.
+
+    HighPass:
+      type: object
+      required: [cutoff]
+      properties:
+        cutoff:
+          type: number
+          format: float
+          description: Cutoff frequency in Hz.
+
+    Compressor:
+      type: object
+      required: [threshold, ratio, attack, release]
+      properties:
+        threshold:
+          type: number
+          format: float
+          description: Threshold in dB.
+        ratio:
+          type: number
+          format: float
+        attack:
+          type: number
+          format: float
+          description: Attack time in milliseconds.
+        release:
+          type: number
+          format: float
+          description: Release time in milliseconds.
+        makeup:
+          type: number
+          format: float
+          nullable: true
+          description: Makeup gain in dB.

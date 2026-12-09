@@ -33,6 +33,7 @@ impl DecodeStage {
     ///
     /// Returns an error when the HTTP client cannot be created.
     pub fn new(max_bytes: usize) -> Result<Self, AudioError> {
+        crate::util::crypto::install_tls_provider();
         let client = Client::builder()
             .redirect(Policy::none())
             .connect_timeout(std::time::Duration::from_secs(10))

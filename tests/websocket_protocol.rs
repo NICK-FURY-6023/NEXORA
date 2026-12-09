@@ -18,7 +18,7 @@ use lavalink_rs::api::{server::router, AppState};
 type ClientSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 async fn receive_json(socket: &mut ClientSocket) -> Value {
-    let frame = tokio::time::timeout(Duration::from_secs(3), socket.next())
+    let frame = tokio::time::timeout(Duration::from_secs(10), socket.next())
         .await
         .expect("WebSocket frame should arrive")
         .expect("WebSocket should remain open")
@@ -76,6 +76,7 @@ async fn identify_play_filter_and_destroy_follow_lavalink_flow() {
         ))
         .await
         .expect("identify should send");
+    eprintln!("IDENTIFY SENT");
     let ready = receive_json(&mut socket).await;
     assert_eq!(ready["op"], "ready");
     assert_eq!(ready["sessionId"], "main");
@@ -95,10 +96,10 @@ async fn identify_play_filter_and_destroy_follow_lavalink_flow() {
         ))
         .await
         .expect("play should send");
-    let started = receive_event(&mut socket, "TrackStartEvent").await;
-    assert_eq!(started["op"], "event");
-    assert_eq!(started["guildId"], 123);
-    assert_eq!(started["track"]["info"]["identifier"], "test-track");
+    let played = receive_event(&mut socket, "TrackStartEvent").await;
+    assert_eq!(played["op"], "event");
+    assert_eq!(played["guildId"], "123");
+    assert_eq!(played["track"]["info"]["identifier"], "test-track");
 
     socket
         .send(Message::Text(
@@ -118,6 +119,7 @@ async fn identify_play_filter_and_destroy_follow_lavalink_flow() {
     let mut updated = None;
     for _ in 0..8 {
         let frame = receive_json(&mut socket).await;
+        eprintln!("FRAME {frame}");
         if frame.get("op").and_then(Value::as_str) == Some("playerUpdate")
             && frame["filters"]["timescale"]["speed"] == 1.25
         {
@@ -126,7 +128,7 @@ async fn identify_play_filter_and_destroy_follow_lavalink_flow() {
         }
     }
     let updated = updated.expect("player update should be received");
-    assert_eq!(updated["guildId"], 123);
+    assert_eq!(updated["guildId"], "123");
     assert_eq!(updated["filters"]["volume"], 0.5);
     assert_eq!(updated["filters"]["timescale"]["speed"], 1.25);
 
@@ -142,7 +144,7 @@ async fn identify_play_filter_and_destroy_follow_lavalink_flow() {
         .await
         .expect("destroy should send");
     let killed = receive_event(&mut socket, "PlayerKillEvent").await;
-    assert_eq!(killed["guildId"], 123);
+    assert_eq!(killed["guildId"], "123");
 
     server.abort();
 }

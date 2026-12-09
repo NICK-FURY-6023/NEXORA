@@ -104,7 +104,9 @@ async fn decodes_tracks_and_manages_player_state() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(player["guildId"], "123");
-    assert_eq!(player["volume"], 100);
+    assert_eq!(player["state"]["volume"], 100);
+    assert_eq!(player["state"]["paused"], false);
+    assert!(player["filters"].is_object());
 
     let (status, updated) = request(
         state.clone(),
@@ -115,15 +117,13 @@ async fn decodes_tracks_and_manages_player_state() {
             "volume": 55,
             "filters": {
                 "volume": 0.75,
-                "equalizer": {
-                    "bands": [{ "band": 0, "gain": 2.0 }]
-                }
+                "equalizer": [{ "band": 0, "gain": 2.0 }]
             }
         })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(updated["volume"], 55);
+    assert_eq!(updated["state"]["volume"], 55);
     assert_eq!(updated["filters"]["volume"], 0.75);
 
     let (status, players) = request(
@@ -155,5 +155,11 @@ async fn rejects_malformed_encoded_tracks() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"]["severity"], "common");
+    assert_eq!(body["error"], "Bad Request");
+    assert!(
+        body["message"]
+            .as_str()
+            .is_some_and(|message| !message.is_empty()),
+        "unexpected message: {body}"
+    );
 }

@@ -2,7 +2,10 @@
 
 use serde::Serialize;
 
-use crate::{manager::stats::StatsSnapshot, session::event::OutboundEvent};
+use crate::{
+    manager::stats::{StatsPayload, StatsSnapshot},
+    session::event::OutboundEvent,
+};
 
 /// Ready frame sent after identification.
 #[derive(Debug, Clone, Serialize)]
@@ -23,7 +26,7 @@ pub struct StatsFrame {
     pub op: &'static str,
     /// Statistics payload.
     #[serde(flatten)]
-    pub stats: StatsSnapshot,
+    pub stats: StatsPayload,
 }
 
 /// Serialize a ready frame.
@@ -39,7 +42,10 @@ pub fn ready(session_id: impl Into<String>, resumed: bool) -> ReadyFrame {
 /// Serialize a stats frame.
 #[must_use]
 pub fn stats(stats: StatsSnapshot) -> StatsFrame {
-    StatsFrame { op: "stats", stats }
+    StatsFrame {
+        op: "stats",
+        stats: stats.payload(),
+    }
 }
 
 /// Convert an internal event into its wire JSON.

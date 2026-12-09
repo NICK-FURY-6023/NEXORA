@@ -39,6 +39,24 @@ pub fn random_session_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
+/// Install the process-wide rustls crypto provider.
+///
+/// The HTTP client is built without a bundled provider, and `rustls` refuses to
+/// build a client configuration until one is installed. Calling this more than
+/// once is harmless.
+// `ring` is deprecated in rustls 0.23.48 because it lacks post-quantum key
+// exchange. The alternative (`aws-lc-rs`) needs cmake and a C toolchain, so
+// `ring` stays: it is pure enough to build everywhere and TLS 1.3 to the
+// streaming hosts does not require PQ.
+#[allow(deprecated)]
+pub fn install_tls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_some() {
+        return;
+    }
+    // `install_default` only fails when another provider won the race.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,42 +14,53 @@ use serde::{Deserialize, Serialize};
 use super::{filters::Filters, track::Track};
 
 /// Discord voice connection state.
+///
+/// The serialized form matches the upstream v4 `VoiceState` object exactly
+/// (`token`, `endpoint`, `sessionId`); the remaining fields are internal
+/// bookkeeping and are never written to the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceState {
     /// Discord voice channel identifier.
+    #[serde(default, skip_serializing)]
     pub channel_id: u64,
     /// Discord voice session identifier.
+    #[serde(rename = "sessionId")]
     pub session_id: String,
     /// Voice connection token.
     pub token: String,
     /// Voice server endpoint.
     pub endpoint: String,
     /// Discord user identifier used by the voice gateway.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub user_id: Option<String>,
     /// Whether the bot is muted.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub self_mute: bool,
     /// Whether the bot is deafened.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub self_deaf: bool,
 }
 
 /// Public player state.
+///
+/// Mirrors the upstream v4 `PlayerState`: a timestamp, the playback position,
+/// the connection flag and the voice gateway ping.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayerState {
-    /// Current track, if any.
-    pub track: Option<Track>,
-    /// Current playback volume.
-    pub volume: u16,
+    /// Unix timestamp in milliseconds at which this state was produced.
+    pub time: i64,
     /// Current position in milliseconds.
     pub position: u64,
+    /// Current volume, 0-1000.
+    pub volume: u16,
     /// Whether playback is paused.
     pub paused: bool,
+    /// Currently loaded track, when one is loaded.
+    pub track: Option<Track>,
     /// Whether a voice connection is active.
     pub connected: bool,
-    /// Current filters.
-    pub filters: Filters,
+    /// Voice gateway ping in milliseconds, `-1` while disconnected.
+    pub ping: i64,
 }
 
 /// Internal player state.
@@ -81,6 +92,8 @@ pub struct Player {
     pub generation: AtomicU64,
     /// Voice RTP source identifier.
     pub ssrc: u32,
+    /// Voice gateway ping in milliseconds, `-1` while disconnected.
+    pub ping: i64,
 }
 
 impl Player {
@@ -101,6 +114,7 @@ impl Player {
             playing: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             ssrc: rand::random::<u32>(),
+            ping: -1,
         }
     }
 
@@ -141,12 +155,13 @@ impl Player {
     #[must_use]
     pub fn state(&self) -> PlayerState {
         PlayerState {
-            track: self.track.clone(),
-            volume: self.volume,
+            time: crate::util::time::now_millis(),
             position: self.position,
+            volume: self.volume,
             paused: self.paused,
+            track: self.track.clone(),
             connected: self.connected,
-            filters: self.filters.clone(),
+            ping: self.ping,
         }
     }
 }

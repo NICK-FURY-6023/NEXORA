@@ -1,0 +1,22 @@
+[Unit]
+Description=lavalink-rs Lavalink v4-compatible audio node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lavalink
+Group=lavalink
+WorkingDirectory=/opt/lavalink-rs
+ExecStart=/opt/lavalink-rs/lavalink-rs start --config /opt/lavalink-rs/application.yml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/lavalink-rs/logs
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

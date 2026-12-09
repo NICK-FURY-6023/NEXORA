@@ -21,6 +21,7 @@ impl TwitchVodSource {
     ///
     /// Returns an error when the HTTP client cannot be created.
     pub fn new() -> Result<Self, SourceError> {
+        crate::util::crypto::install_tls_provider();
         Ok(Self {
             client: reqwest::Client::builder()
                 .user_agent(concat!("lavalink-rs/", env!("CARGO_PKG_VERSION")))
@@ -108,9 +109,10 @@ impl TwitchVodSource {
                 length,
                 is_seekable: true,
                 uri: Some(format!("https://www.twitch.tv/videos/{video_id}")),
-                art_url: thumbnail,
+                artwork_url: thumbnail,
                 source_name: "twitch-vod".to_owned(),
-                user_data: None,
+                position: 0,
+                isrc: None,
             },
             "twitch-vod",
         );

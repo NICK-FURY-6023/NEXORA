@@ -30,9 +30,10 @@ pub fn test_track() -> Track {
             length: 1_000,
             is_seekable: true,
             uri: Some("https://example.com/test-track".to_owned()),
-            art_url: None,
+            artwork_url: None,
             source_name: "test".to_owned(),
-            user_data: None,
+            position: 0,
+            isrc: None,
         },
         "test",
     )

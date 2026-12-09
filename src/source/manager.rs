@@ -157,6 +157,22 @@ impl SourceManager {
         source.resolve(identifier).await
     }
 
+    /// Resolve an identifier through a specific registered source manager.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the source is unavailable or resolution fails.
+    pub async fn resolve_with_source(
+        &self,
+        source_name: &str,
+        identifier: &str,
+    ) -> Result<crate::source::ResolvedTrack, SourceError> {
+        let source = self
+            .get(source_name)
+            .ok_or_else(|| SourceError::Unsupported(source_name.to_owned()))?;
+        source.resolve(identifier).await
+    }
+
     /// Search a specific source by name.
     ///
     /// # Errors

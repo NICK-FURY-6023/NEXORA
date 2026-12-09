@@ -49,7 +49,7 @@ impl LocalSource {
                 "local file is outside configured roots: {identifier}"
             )));
         }
-        Ok(canonical)
+        Ok(normalize_path(&canonical))
     }
 }
 
@@ -72,17 +72,13 @@ impl AudioSource for LocalSource {
         let tagged = Probe::open(&path)
             .and_then(|probe| probe.read())
             .map_err(|error| SourceError::Local(error.to_string()))?;
-        let tag = tagged
-            .primary_tag()
-            .or_else(|| tagged.first_tag())
-            .ok_or_else(|| SourceError::Local("file has no readable tags".to_owned()))?;
+        // Tags are optional: a plain WAV carries no metadata but is still playable.
+        let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
         let title = tag
-            .title()
-            .map(|value| value.to_string())
+            .and_then(|tag| tag.title().map(|value| value.to_string()))
             .unwrap_or_else(|| file_stem(&path));
         let author = tag
-            .artist()
-            .map(|value| value.to_string())
+            .and_then(|tag| tag.artist().map(|value| value.to_string()))
             .unwrap_or_else(|| "Unknown".to_owned());
         let duration = tagged.properties().duration().as_millis() as u64;
         let track = Track::new(
@@ -94,9 +90,10 @@ impl AudioSource for LocalSource {
                 length: duration,
                 is_seekable: true,
                 uri: Some(path.to_string_lossy().into_owned()),
-                art_url: None,
+                artwork_url: None,
                 source_name: "local".to_owned(),
-                user_data: None,
+                position: 0,
+                isrc: None,
             },
             "local",
         );
@@ -112,4 +109,19 @@ fn file_stem(path: &Path) -> String {
         .and_then(|value| value.to_str())
         .unwrap_or("Unknown")
         .to_owned()
+}
+
+fn normalize_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{unc}"));
+        }
+        if let Some(disk) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(disk);
+        }
+    }
+
+    path.to_path_buf()
 }

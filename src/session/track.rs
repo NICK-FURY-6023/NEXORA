@@ -1,46 +1,51 @@
 //! Lavalink track and load-result models.
+//!
+//! The JSON shapes mirror `dev.arbjerg.lavalink.protocol.v4` so that stock
+//! Lavalink v4 clients can consume them unchanged.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::util::{error::ApiError, json};
+use crate::util::{error::ApiError, json, LavalinkException, Severity};
 
 /// Metadata describing one playable track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrackInfo {
     /// Provider-specific identifier.
     pub identifier: String,
-    /// Whether the source is a live stream.
-    #[serde(rename = "isStream")]
-    pub is_stream: bool,
-    /// Track title.
-    pub title: String,
+    /// Whether seeking is supported.
+    #[serde(rename = "isSeekable")]
+    pub is_seekable: bool,
     /// Track author.
     pub author: String,
     /// Duration in milliseconds.
     pub length: u64,
-    /// Whether seeking is supported.
-    #[serde(rename = "isSeekable")]
-    pub is_seekable: bool,
+    /// Whether the source is a live stream.
+    #[serde(rename = "isStream")]
+    pub is_stream: bool,
+    /// Playback position in milliseconds.
+    #[serde(default)]
+    pub position: u64,
+    /// Track title.
+    pub title: String,
     /// Canonical URI.
     pub uri: Option<String>,
-    /// Cover-art URL.
-    #[serde(rename = "artUrl", skip_serializing_if = "Option::is_none")]
-    pub art_url: Option<String>,
     /// Name of the source manager.
+    #[serde(rename = "sourceName")]
     pub source_name: String,
-    /// Opaque user data.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_data: Option<Value>,
+    /// Cover-art URL.
+    #[serde(rename = "artworkUrl")]
+    pub artwork_url: Option<String>,
+    /// International Standard Recording Code, when the provider exposes one.
+    #[serde(default)]
+    pub isrc: Option<String>,
 }
 
 /// Information about the plugin or source that resolved a track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginInfo {
-    /// Plugin name.
-    pub name: String,
     /// Source manager name.
     #[serde(rename = "sourceName")]
     pub source_name: String,
@@ -57,8 +62,13 @@ pub struct Track {
     #[serde(rename = "pluginInfo")]
     pub plugin_info: PluginInfo,
     /// Opaque user data.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_data: Option<Value>,
+    #[serde(rename = "userData", default = "empty_object")]
+    pub user_data: Value,
+}
+
+/// Build an empty JSON object, used as the default for `userData`.
+fn empty_object() -> Value {
+    Value::Object(Map::new())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -67,20 +77,31 @@ struct EncodedTrack {
     source: String,
     identifier: String,
     info: TrackInfo,
-    user_data: Option<Value>,
+    #[serde(rename = "userData", default = "empty_object")]
+    user_data: Value,
 }
 
 impl Track {
     /// Construct and encode a track.
     #[must_use]
     pub fn new(info: TrackInfo, source_name: impl Into<String>) -> Self {
+        Self::with_user_data(info, source_name, empty_object())
+    }
+
+    /// Construct and encode a track with opaque user data attached.
+    #[must_use]
+    pub fn with_user_data(
+        info: TrackInfo,
+        source_name: impl Into<String>,
+        user_data: Value,
+    ) -> Self {
         let source_name = source_name.into();
         let encoded = EncodedTrack {
             version: 3,
             source: source_name.clone(),
             identifier: info.identifier.clone(),
             info: info.clone(),
-            user_data: info.user_data.clone(),
+            user_data: user_data.clone(),
         };
         let encoded =
             json::base64_encode(&serde_json::to_vec(&encoded).unwrap_or_else(|_| b"{}".to_vec()));
@@ -88,10 +109,9 @@ impl Track {
             encoded,
             info,
             plugin_info: PluginInfo {
-                name: source_name.clone(),
-                source_name,
+                source_name: source_name.clone(),
             },
-            user_data: None,
+            user_data,
         }
     }
 
@@ -114,7 +134,6 @@ impl Track {
             encoded: encoded.to_owned(),
             info: payload.info,
             plugin_info: PluginInfo {
-                name: payload.source.clone(),
                 source_name: payload.source,
             },
             user_data: payload.user_data,
@@ -143,9 +162,9 @@ pub enum TrackSource {
 pub struct PlaylistInfo {
     /// Playlist name.
     pub name: String,
-    /// Selected track index.
+    /// Selected track index, or -1 when no track is selected.
     #[serde(rename = "selectedTrack")]
-    pub selected_track: u64,
+    pub selected_track: i64,
 }
 
 /// Result of loading an identifier.
@@ -169,13 +188,14 @@ pub enum LoadResult {
     },
     /// No playable result was found.
     Empty {
-        /// Empty object.
-        data: HashMap<String, Value>,
+        /// Upstream sends `null` for the empty payload.
+        #[serde(default)]
+        data: Option<Value>,
     },
     /// The identifier could not be loaded.
     Error {
         /// Error payload.
-        data: LoadError,
+        data: LavalinkException,
     },
 }
 
@@ -188,22 +208,40 @@ impl LoadResult {
         }
     }
 
+    /// Build a playlist result.
+    #[must_use]
+    pub fn playlist(info: PlaylistInfo, plugin_info: Value, tracks: Vec<Track>) -> Self {
+        Self::Playlist {
+            data: PlaylistData {
+                info,
+                plugin_info,
+                tracks,
+            },
+        }
+    }
+
+    /// Build a search result.
+    #[must_use]
+    pub fn search(tracks: Vec<Track>) -> Self {
+        Self::Search {
+            data: SearchData { tracks },
+        }
+    }
+
     /// Build an empty result.
     #[must_use]
     pub fn empty() -> Self {
-        Self::Empty {
-            data: HashMap::new(),
-        }
+        Self::Empty { data: None }
     }
 
     /// Build an error result.
     #[must_use]
-    pub fn error(code: u32, message: impl Into<String>) -> Self {
+    pub fn error(message: impl Into<String>, severity: Severity, cause: impl Into<String>) -> Self {
         Self::Error {
-            data: LoadError {
-                code,
+            data: LavalinkException {
                 message: message.into(),
-                severity: crate::util::Severity::Common,
+                severity,
+                cause: cause.into(),
             },
         }
     }
@@ -212,52 +250,78 @@ impl LoadResult {
 /// Playlist result data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaylistData {
+    /// Playlist metadata.
+    pub info: PlaylistInfo,
+    /// Plugin-provided playlist metadata.
+    #[serde(rename = "pluginInfo", default = "empty_object")]
+    pub plugin_info: Value,
     /// Tracks in the playlist.
     pub tracks: Vec<Track>,
-    /// Playlist metadata.
-    #[serde(rename = "playlistInfo")]
-    pub playlist_info: PlaylistInfo,
 }
 
-/// Search result data.
+/// Search result data. Serialized as a bare array of tracks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct SearchData {
     /// Matching tracks.
     pub tracks: Vec<Track>,
 }
 
-/// Load error data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LoadError {
-    /// Numeric error code.
-    pub code: u32,
-    /// Error message.
-    pub message: String,
-    /// Error severity.
-    pub severity: crate::util::Severity,
-}
+/// Legacy alias kept for callers that still refer to the error payload type.
+pub type LoadError = LavalinkException;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn track_round_trips_through_opaque_encoding() {
-        let info = TrackInfo {
+    fn sample_info() -> TrackInfo {
+        TrackInfo {
             identifier: "abc".to_owned(),
-            is_stream: false,
-            title: "Title".to_owned(),
+            is_seekable: true,
             author: "Author".to_owned(),
             length: 1_000,
-            is_seekable: true,
+            is_stream: false,
+            position: 0,
+            title: "Title".to_owned(),
             uri: Some("https://example.com/abc".to_owned()),
-            art_url: None,
             source_name: "http".to_owned(),
-            user_data: None,
-        };
+            artwork_url: None,
+            isrc: None,
+        }
+    }
+
+    #[test]
+    fn track_round_trips_through_opaque_encoding() {
+        let info = sample_info();
         let track = Track::new(info.clone(), "http");
         let decoded = Track::decode(&track.encoded).expect("track should decode");
         assert_eq!(decoded.info, info);
         assert_eq!(decoded.plugin_info.source_name, "http");
+    }
+
+    #[test]
+    fn track_info_uses_the_v4_field_names() {
+        let encoded = serde_json::to_value(sample_info()).expect("track info should serialize");
+        assert!(encoded.get("artworkUrl").is_some());
+        assert!(encoded.get("artUrl").is_none());
+        assert!(encoded.get("sourceName").is_some());
+        assert!(encoded.get("position").is_some());
+        assert!(encoded.get("isrc").is_some());
+    }
+
+    #[test]
+    fn search_results_serialize_as_a_bare_array() {
+        let result = LoadResult::search(vec![Track::new(sample_info(), "http")]);
+        let encoded = serde_json::to_value(&result).expect("load result should serialize");
+        assert_eq!(encoded["loadType"], "search");
+        assert!(encoded["data"].is_array());
+    }
+
+    #[test]
+    fn empty_results_carry_a_null_payload() {
+        let encoded =
+            serde_json::to_value(LoadResult::empty()).expect("load result should serialize");
+        assert_eq!(encoded["loadType"], "empty");
+        assert!(encoded["data"].is_null());
     }
 }

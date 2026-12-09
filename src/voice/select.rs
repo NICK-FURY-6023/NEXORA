@@ -41,12 +41,12 @@ impl VoiceEndpoint {
             .strip_prefix("wss://")
             .or_else(|| value.strip_prefix("ws://"))
             .unwrap_or(value);
-        let (host, port) = raw
-            .rsplit_once(':')
-            .ok_or_else(|| VoiceSelectionError::InvalidEndpoint(value.to_owned()))?;
-        let port = port
-            .parse::<u16>()
-            .map_err(|_| VoiceSelectionError::InvalidEndpoint(value.to_owned()))?;
+        let (host, port) = raw.rsplit_once(':').map_or((raw, 443), |(host, port)| {
+            port.parse::<u16>().map_or((raw, 443), |port| (host, port))
+        });
+        if host.is_empty() {
+            return Err(VoiceSelectionError::InvalidEndpoint(value.to_owned()));
+        }
         let mut addresses = (host, port)
             .to_socket_addrs()
             .map_err(|error| VoiceSelectionError::Resolution(error.to_string()))?;
@@ -78,4 +78,16 @@ pub fn select_opus_mode(modes: &[String]) -> Result<(), VoiceSelectionError> {
 #[must_use]
 pub fn is_usable_udp_address(address: &IpAddr) -> bool {
     !address.is_unspecified() && !address.is_multicast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_missing_voice_ports_to_https() {
+        let endpoint = VoiceEndpoint::parse("127.0.0.1").expect("endpoint should parse");
+        assert_eq!(endpoint.host, "127.0.0.1");
+        assert_eq!(endpoint.address.port(), 443);
+    }
 }

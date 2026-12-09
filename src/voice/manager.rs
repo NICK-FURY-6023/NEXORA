@@ -7,6 +7,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 use tracing::{error, warn};
 
 use crate::{
+    playback::VoiceTransport,
     session::player::VoiceState,
     voice::discord::{create_udp_sender, VoiceError, VoiceGatewayClient},
 };
@@ -35,7 +36,7 @@ impl VoiceManager {
     /// # Errors
     ///
     /// Returns an error when required voice state is missing or malformed.
-    pub async fn connect(&self, guild_id: u64, voice: &VoiceState) -> Result<(), VoiceError> {
+    pub fn connect(&self, guild_id: u64, voice: &VoiceState) -> Result<(), VoiceError> {
         self.disconnect(guild_id);
         let client = VoiceGatewayClient::new(
             guild_id,
@@ -73,10 +74,15 @@ impl VoiceManager {
     }
 
     /// Queue an encoded Opus packet for transmission.
-    pub fn send_packet(&self, guild_id: u64, packet: Vec<u8>) -> bool {
-        self.connections
+    pub async fn send_packet(&self, guild_id: u64, packet: Vec<u8>) -> bool {
+        let sender = self
+            .connections
             .get(&guild_id)
-            .is_some_and(|connection| connection.packets.try_send(packet).is_ok())
+            .map(|connection| connection.packets.clone());
+        match sender {
+            Some(sender) => sender.send(packet).await.is_ok(),
+            None => false,
+        }
     }
 
     /// Disconnect a guild's voice connection.
@@ -96,5 +102,12 @@ impl VoiceManager {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.connections.is_empty()
+    }
+}
+
+#[async_trait::async_trait]
+impl VoiceTransport for VoiceManager {
+    async fn queue_packet(&self, guild_id: u64, packet: Vec<u8>) -> bool {
+        self.send_packet(guild_id, packet).await
     }
 }

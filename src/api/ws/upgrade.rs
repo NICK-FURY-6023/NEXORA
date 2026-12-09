@@ -125,7 +125,7 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
                                     let frame = serde_json::json!({
                                         "op": "event",
                                         "type": "TrackExceptionEvent",
-                                        "exception": error.body()
+                                        "exception": error.exception()
                                     });
                                     if socket.send(Message::Text(frame.to_string().into())).await.is_err() {
                                         break;
@@ -144,16 +144,25 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
                 }
             }
             event = events.recv() => {
-                match event {
-                    Ok(event) => {
-                        if let Ok(frame) = serialize_event(&event) {
-                            if socket.send(Message::Text(frame.into())).await.is_err() {
-                                break;
-                            }
-                        }
-                    }
+                let event = match event {
+                    Ok(event) => event,
                     Err(RecvError::Lagged(_)) => continue,
                     Err(RecvError::Closed) => break,
+                };
+                let Some(active_session_id) = session_id.as_deref() else {
+                    continue;
+                };
+                if event
+                    .session_id
+                    .as_deref()
+                    .is_some_and(|event_session_id| event_session_id != active_session_id)
+                {
+                    continue;
+                }
+                if let Ok(frame) = serialize_event(&event) {
+                    if socket.send(Message::Text(frame.into())).await.is_err() {
+                        break;
+                    }
                 }
             }
             _ = interval.tick() => {
@@ -198,7 +207,7 @@ async fn apply_operation(
         } => {
             let mut track = Track::decode(&track)?;
             if let Some(user_data) = user_data {
-                track.user_data = Some(user_data);
+                track.user_data = user_data;
             }
             let player = state.sessions.get_or_create_player(session_id, guild_id);
             let mut player = player.lock();
@@ -215,18 +224,28 @@ async fn apply_operation(
             player.position = position.unwrap_or(0);
             player.position_updated_at = std::time::Instant::now();
             player.set_paused(paused.unwrap_or(false));
+            let connected = player.connected;
             let state_snapshot = player.state();
-            let filters = player.filters.clone();
             drop(player);
-            state.events.publish(EventPayload::TrackStartEvent {
-                guild_id,
-                track: Box::new(track),
-            });
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            if connected {
+                state
+                    .playback
+                    .start(session_id, guild_id, track.clone(), position.unwrap_or(0));
+            }
+            state.events.publish_for(
+                session_id,
+                EventPayload::TrackStartEvent {
+                    guild_id,
+                    track: Box::new(track),
+                },
+            );
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::Stop { guild_id } => {
             let Some(player) = state.sessions.get_player(session_id, guild_id) else {
@@ -234,27 +253,36 @@ async fn apply_operation(
             };
             let mut player = player.lock();
             player.refresh_position();
+            let track = player.track.clone();
             player.track = None;
             player.set_playing(false);
             player.position = 0;
             drop(player);
-            state.events.publish(EventPayload::TrackEndEvent {
-                guild_id,
-                reason: crate::session::event::TrackEndReason::Stopped,
-            });
+            state.playback.cancel_session(session_id, guild_id);
+            if let Some(track) = track {
+                state.events.publish_for(
+                    session_id,
+                    EventPayload::TrackEndEvent {
+                        guild_id,
+                        track: Box::new(track),
+                        reason: crate::session::event::TrackEndReason::Stopped,
+                    },
+                );
+            }
         }
         InboundMessage::Pause { guild_id, paused } => {
             let player = state.sessions.get_or_create_player(session_id, guild_id);
             let mut player = player.lock();
             player.set_paused(paused);
             let state_snapshot = player.state();
-            let filters = player.filters.clone();
             drop(player);
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::Volume { guild_id, volume } => {
             if volume > 1_000 {
@@ -266,39 +294,43 @@ async fn apply_operation(
             let mut player = player.lock();
             player.volume = volume;
             let state_snapshot = player.state();
-            let filters = player.filters.clone();
             drop(player);
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::Seek { guild_id, position } => {
             let player = state.sessions.get_or_create_player(session_id, guild_id);
             let mut player = player.lock();
             player.seek(position);
             let state_snapshot = player.state();
-            let filters = player.filters.clone();
             drop(player);
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::Filters { guild_id, filters } => {
+                            eprintln!("FILTERS OP {guild_id} {:?}", filters);
             let player = state.sessions.get_or_create_player(session_id, guild_id);
             let mut player = player.lock();
             player.filters = filters;
             let state_snapshot = player.state();
-            let filters = player.filters.clone();
             drop(player);
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::Voice {
             guild_id,
@@ -309,7 +341,7 @@ async fn apply_operation(
             user_id,
         } => {
             let player = state.sessions.get_or_create_player(session_id, guild_id);
-            let (state_snapshot, filters, voice) = {
+            let (state_snapshot, voice) = {
                 let mut player = player.lock();
                 let voice = crate::session::player::VoiceState {
                     channel_id,
@@ -322,16 +354,19 @@ async fn apply_operation(
                 };
                 player.voice = Some(voice.clone());
                 player.connected = true;
-                (player.state(), player.filters.clone(), voice)
+                (player.state(), voice)
             };
-            if let Err(error) = state.voice.connect(guild_id, &voice).await {
+            if let Err(error) = state.voice.connect(guild_id, &voice) {
                 tracing::warn!(%guild_id, %error, "failed to establish Discord voice connection");
             }
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            state.playback.start_current(session_id, guild_id);
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::VoiceStateUpdate {
             guild_id,
@@ -348,20 +383,22 @@ async fn apply_operation(
                 voice.self_deaf = self_deaf;
             }
             let state_snapshot = player.state();
-            let filters = player.filters.clone();
             drop(player);
-            state.events.publish(EventPayload::PlayerUpdate {
-                guild_id,
-                state: Box::new(state_snapshot),
-                filters: Box::new(filters),
-            });
+            state.events.publish_for(
+                session_id,
+                EventPayload::PlayerUpdate {
+                    guild_id,
+                    state: Box::new(state_snapshot),
+                },
+            );
         }
         InboundMessage::DestroyPlayer { guild_id } => {
+            state.playback.cancel(guild_id);
             state.sessions.remove_player(session_id, guild_id);
             state.voice.disconnect(guild_id);
             state
                 .events
-                .publish(EventPayload::PlayerKillEvent { guild_id });
+                .publish_for(session_id, EventPayload::PlayerKillEvent { guild_id });
         }
     }
     state.refresh_metrics();

@@ -9,7 +9,9 @@
 pub mod api;
 pub mod audio;
 pub mod config;
+pub mod events;
 pub mod manager;
+pub mod playback;
 pub mod plugin;
 pub mod session;
 pub mod source;

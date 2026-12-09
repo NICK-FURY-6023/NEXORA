@@ -31,6 +31,7 @@ impl YoutubeSource {
     ///
     /// Returns an error when the HTTP client cannot be created.
     pub fn new(oauth: YoutubeOauthConfig) -> Result<Arc<Self>, SourceError> {
+        crate::util::crypto::install_tls_provider();
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
@@ -208,9 +209,10 @@ impl YoutubeSource {
                 length: length_ms,
                 is_seekable: true,
                 uri: Some(format!("https://www.youtube.com/watch?v={video_id}")),
-                art_url: thumbnail,
+                artwork_url: thumbnail,
                 source_name: "youtube".to_owned(),
-                user_data: None,
+                position: 0,
+                isrc: None,
             },
             "youtube",
         );
@@ -241,9 +243,10 @@ impl AudioSource for YoutubeSource {
                     length: length_ms,
                     is_seekable: true,
                     uri: None,
-                    art_url: None,
+                    artwork_url: None,
                     source_name: "youtube".to_owned(),
-                    user_data: None,
+                    position: 0,
+                    isrc: None,
                 },
                 "youtube",
             ));

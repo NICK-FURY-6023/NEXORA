@@ -27,6 +27,7 @@ impl TwitchSource {
     ///
     /// Returns an error when the HTTP client cannot be created.
     pub fn new() -> Result<Self, SourceError> {
+        crate::util::crypto::install_tls_provider();
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
@@ -138,9 +139,10 @@ impl TwitchSource {
                 length: 0,
                 is_seekable: false,
                 uri: Some(format!("https://www.twitch.tv/{channel}")),
-                art_url: thumbnail,
+                artwork_url: thumbnail,
                 source_name: "twitch".to_owned(),
-                user_data: None,
+                position: 0,
+                isrc: None,
             },
             "twitch",
         );

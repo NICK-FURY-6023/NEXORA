@@ -6,15 +6,41 @@ use std::{
 };
 
 use axum::{
+    body::Body,
     extract::{ConnectInfo, Request, State},
     middleware::Next,
     response::Response,
 };
+use serde_json::json;
 
 use crate::{
     api::AppState,
-    util::{auth::authorize, error::ApiError},
+    util::{
+        auth::authorize,
+        error::{ApiError, ErrorBody},
+    },
 };
+
+/// Attach the request path to error bodies produced by [`ApiError`].
+///
+/// Upstream Lavalink reports the requested path alongside the status and
+/// message, so the path is filled in here rather than in every handler.
+pub async fn error_path_middleware(request: Request, next: Next) -> Response {
+    let path = request.uri().path().to_owned();
+    let mut response = next.run(request).await;
+    let Some(mut body) = response
+        .extensions_mut()
+        .remove::<ErrorBody>()
+        .map(|body| body.0)
+    else {
+        return response;
+    };
+    if let Some(object) = body.as_object_mut() {
+        object.insert("path".to_owned(), json!(path));
+    }
+    *response.body_mut() = Body::from(serde_json::to_vec(&body).unwrap_or_default());
+    response
+}
 
 /// Apply node-wide request security controls.
 pub async fn security_middleware(

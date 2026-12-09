@@ -16,6 +16,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health", get(handlers::health))
         .route("/metrics", get(handlers::metrics))
         .route("/v4/info", get(handlers::node_info))
+        .route("/v4/stats", get(handlers::node_stats))
         .route(
             "/v4/loadtracks",
             get(handlers::load_tracks_get).post(handlers::load_tracks_post),

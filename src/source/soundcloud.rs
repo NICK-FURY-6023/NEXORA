@@ -26,6 +26,7 @@ impl SoundcloudSource {
     ///
     /// Returns an error when the HTTP client cannot be created.
     pub fn new() -> Result<Self, SourceError> {
+        crate::util::crypto::install_tls_provider();
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
@@ -165,9 +166,10 @@ fn soundcloud_track(value: &Value) -> Result<Track, SourceError> {
             length: duration_ms,
             is_seekable: true,
             uri: permalink,
-            art_url: artwork,
+            artwork_url: artwork,
             source_name: "soundcloud".to_owned(),
-            user_data: None,
+            position: 0,
+            isrc: None,
         },
         "soundcloud",
     ))

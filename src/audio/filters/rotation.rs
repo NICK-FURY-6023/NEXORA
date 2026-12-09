@@ -16,7 +16,7 @@ impl RotationState {
     pub fn new(config: &Rotation) -> Self {
         Self {
             phase: 0.0,
-            speed: config.rotation,
+            speed: config.rotation_hz as f32,
         }
     }
 

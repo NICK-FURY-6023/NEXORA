@@ -34,6 +34,7 @@ impl HttpSource {
     ///
     /// Returns an error when the HTTP client cannot be created.
     pub fn new() -> Result<Self, SourceError> {
+        crate::util::crypto::install_tls_provider();
         let client = Client::builder()
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(10))
@@ -122,11 +123,10 @@ impl AudioSource for HttpSource {
                 length: content_length.unwrap_or(0),
                 is_seekable: content_type.contains("audio") || content_length.is_some(),
                 uri: Some(final_url.to_string()),
-                art_url: None,
+                artwork_url: None,
                 source_name: "http".to_owned(),
-                user_data: Some(serde_json::json!({
-                    "contentType": content_type,
-                })),
+                position: 0,
+                isrc: None,
             },
             "http",
         );

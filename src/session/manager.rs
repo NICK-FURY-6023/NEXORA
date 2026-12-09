@@ -186,6 +186,23 @@ impl SessionManager {
         expired
     }
 
+    /// List players belonging to expired resumable sessions.
+    #[must_use]
+    pub fn expired_players(&self) -> Vec<(String, u64)> {
+        self.sessions
+            .iter()
+            .filter(|entry| entry.value().is_expired())
+            .flat_map(|entry| {
+                entry
+                    .value()
+                    .players
+                    .iter()
+                    .map(|player| (entry.key().clone(), *player.key()))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Number of active sessions.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -244,6 +261,21 @@ impl SessionManager {
             .iter()
             .map(|entry| entry.value().players.len())
             .sum()
+    }
+
+    /// Number of players that are actively playing a track.
+    #[must_use]
+    pub fn playing_player_count(&self) -> usize {
+        let mut count = 0;
+        for entry in self.sessions.iter() {
+            for player in entry.value().players.iter() {
+                let player = player.value().lock();
+                if player.playing.load(Ordering::Acquire) && !player.paused {
+                    count += 1;
+                }
+            }
+        }
+        count
     }
 
     /// Snapshot all sessions.

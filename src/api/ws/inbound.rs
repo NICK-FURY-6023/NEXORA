@@ -30,7 +30,7 @@ pub enum InboundMessage {
         #[serde(rename = "sessionId")]
         session_id: String,
         /// Resume token.
-        #[serde(rename = "resumeKey")]
+        #[serde(rename = "resumeKey", default)]
         resume_key: String,
     },
     /// Start a track.

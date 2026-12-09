@@ -14,22 +14,26 @@ pub fn apply_timescale(
     }
     if !timescale.speed.is_finite()
         || !timescale.pitch.is_finite()
-        || !timescale.duration.is_finite()
+        || !timescale.rate.is_finite()
         || timescale.speed <= 0.0
         || timescale.pitch <= 0.0
-        || timescale.duration <= 0.0
+        || timescale.rate <= 0.0
     {
         return Err(AudioError::Configuration(
             "timescale multipliers must be positive finite numbers".to_owned(),
         ));
     }
-    let speed_factor = timescale.speed * timescale.duration;
-    let pitch_factor = timescale.pitch;
+    let stretch = if timescale.rate != 1.0 {
+        timescale.rate as f32
+    } else {
+        timescale.speed as f32
+    };
+    let pitch_factor = timescale.pitch as f32;
     let source_frames = samples.len() / channels;
-    let speed_frames = ((source_frames as f32) / speed_factor).round() as usize;
+    let speed_frames = ((source_frames as f32) / stretch).round() as usize;
     let mut output = Vec::with_capacity(speed_frames * channels);
     for frame in 0..speed_frames {
-        let speed_position = frame as f32 * speed_factor;
+        let speed_position = frame as f32 * stretch;
         let pitch_position = speed_position * pitch_factor;
         for channel in 0..channels {
             let sample = if pitch_factor == 1.0 {

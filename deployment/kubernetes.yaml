@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lavalink-rs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lavalink-rs
+  template:
+    metadata:
+      labels:
+        app: lavalink-rs
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lavalink-rs
+          image: ghcr.io/example/lavalink-rs:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - start
+            - --config
+            - /app/application.yml
+          ports:
+            - name: http
+              containerPort: 2333
+          env:
+            - name: LAVALINK_SERVER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lavalink-rs
+                  key: password
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /app/application.yml
+              subPath: application.yml
+              readOnly: true
+            - name: plugins
+              mountPath: /app/plugins
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: lavalink-rs-config
+        - name: plugins
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lavalink-rs
+spec:
+  selector:
+    app: lavalink-rs
+  ports:
+    - name: http
+      port: 2333
+      targetPort: http

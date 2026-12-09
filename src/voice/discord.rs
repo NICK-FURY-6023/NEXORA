@@ -1,6 +1,6 @@
 //! Discord voice gateway client.
 
-use std::time::Duration;
+use std::{net::SocketAddr, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -227,9 +227,10 @@ fn gateway_url(endpoint: &str) -> Result<String, VoiceError> {
 ///
 /// Returns an error when the endpoint or UDP socket is invalid.
 pub async fn create_udp_sender(info: &VoiceConnectionInfo) -> Result<RtpSender, VoiceError> {
-    let endpoint = VoiceEndpoint::parse(&info.endpoint)
-        .map_err(|error| VoiceError::Endpoint(error.to_string()))?;
-    let mut sender = RtpSender::bind(endpoint.address, info.ssrc)
+    let target: SocketAddr = format!("{}:{}", info.ip, info.port)
+        .parse()
+        .map_err(|error| VoiceError::Udp(format!("invalid Discord UDP target: {error}")))?;
+    let mut sender = RtpSender::bind(target, info.ssrc)
         .await
         .map_err(|error| VoiceError::Udp(error.to_string()))?;
     let encryptor =

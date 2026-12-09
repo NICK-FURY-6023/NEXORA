@@ -31,6 +31,9 @@ pub fn router(state: Arc<AppState>) -> axum::Router {
             state,
             middleware::security_middleware,
         ))
+        // Outermost: it must see the error responses produced by the security
+        // middleware as well as the ones produced by the handlers.
+        .layer(axum_middleware::from_fn(middleware::error_path_middleware))
 }
 
 /// Start the Lavalink-compatible node.
@@ -43,6 +46,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let address = config.server.socket_address()?;
     let state = AppState::new(config).await?;
     state.plugins.server_started().await?;
+    state.events.notify_server_started().await;
 
     let app = router(Arc::clone(&state));
     let listener = tokio::net::TcpListener::bind(address)
@@ -56,6 +60,10 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         let mut interval = tokio::time::interval(Duration::from_secs(15));
         loop {
             interval.tick().await;
+            for (_session_id, guild_id) in cleanup_state.sessions.expired_players() {
+                cleanup_state.playback.cancel(guild_id);
+                cleanup_state.voice.disconnect(guild_id);
+            }
             let expired = cleanup_state.sessions.remove_expired();
             if !expired.is_empty() {
                 cleanup_state.refresh_metrics();
@@ -74,6 +82,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
 
     cleanup_task.abort();
     state.plugins.server_stopped().await?;
+    state.events.notify_server_stopped().await;
     result
 }
 

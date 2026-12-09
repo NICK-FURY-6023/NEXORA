@@ -10,9 +10,11 @@ use anyhow::Context;
 
 use crate::{
     config::Config,
+    events::{EventDispatcher, PluginEventHandler},
     manager::{metrics::Metrics, node::NodeManager, player::PlayerManager, stats::NodeStats},
-    plugin::{api::PluginManager, builtin::BuiltinSourcesPlugin},
-    session::{event::EventDispatcher, manager::SessionManager},
+    playback::PlaybackManager,
+    plugin::{api::PluginManager, builtin::BuiltinSourcesPlugin, PluginLoader},
+    session::manager::SessionManager,
     source::{
         http::HttpSource, local::LocalSource, manager::SourceManager, soundcloud::SoundcloudSource,
         twitch::TwitchSource, twitch_live::TwitchLiveSource, twitch_vod::TwitchVodSource,
@@ -46,6 +48,8 @@ pub struct AppState {
     pub rate_limiter: Arc<RateLimiter>,
     /// Discord voice connections.
     pub voice: Arc<VoiceManager>,
+    /// Active source-to-voice playback tasks.
+    pub playback: Arc<PlaybackManager>,
 }
 
 impl AppState {
@@ -55,6 +59,9 @@ impl AppState {
     ///
     /// Returns an error when source clients or metrics cannot be created.
     pub async fn new(config: Config) -> anyhow::Result<Arc<Self>> {
+        // Must happen before any HTTP client is built: reqwest is built without
+        // a bundled rustls provider.
+        crate::util::crypto::install_tls_provider();
         let timeout = Duration::from_millis(config.lavalink.server.player_timeout_ms);
         let sessions = Arc::new(SessionManager::new(
             timeout,
@@ -98,6 +105,13 @@ impl AppState {
         plugins
             .register(Arc::new(BuiltinSourcesPlugin::new(Arc::clone(&sources))))
             .await?;
+        let plugin_loader = PluginLoader::new(config.plugin_directory());
+        for plugin in plugin_loader
+            .load_all()
+            .context("failed to load native plugins")?
+        {
+            plugins.register(Arc::new(plugin)).await?;
+        }
         let stats = NodeStats::new();
         let node_id = if config.cluster.node_id.is_empty() {
             "local".to_owned()
@@ -111,18 +125,31 @@ impl AppState {
             config.server.rate_limit.requests_per_minute,
             config.server.rate_limit.burst,
         );
+        let events = EventDispatcher::new();
+        events.register_handler(Arc::new(PluginEventHandler::new(Arc::clone(&plugins))));
+        let voice = VoiceManager::new();
+        let playback = PlaybackManager::new(
+            &config,
+            Arc::clone(&sources),
+            Arc::clone(&sessions),
+            events.clone(),
+            Arc::clone(&voice) as Arc<dyn crate::playback::VoiceTransport>,
+            Arc::clone(&stats),
+            Arc::clone(&metrics),
+        );
         Ok(Arc::new(Self {
             config: Arc::new(config),
             sessions,
             sources,
             plugins,
-            events: EventDispatcher::new(),
+            events,
             stats,
             nodes,
             player_manager,
             metrics,
             rate_limiter,
-            voice: VoiceManager::new(),
+            voice,
+            playback,
         }))
     }
 
@@ -131,5 +158,10 @@ impl AppState {
         self.metrics
             .set_active_players(self.sessions.player_count() as i64);
         self.metrics.set_active_sessions(self.sessions.len() as i64);
+        let snapshot = self
+            .stats
+            .snapshot(self.sessions.player_count(), self.sessions.player_count());
+        self.metrics
+            .set_frames(snapshot.frames_sent as i64, snapshot.frames_deferred as i64);
     }
 }
