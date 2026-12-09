@@ -1,11 +1,17 @@
 //! Benchmark tests for rust-lavalink performance validation.
 //!
-//! Run with: cargo test --release --bench
+//! Run with: cargo bench --bench benchmarks
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use rust_lavalink::audio::volume::VolumeControl;
-use rust_lavalink::audio::filters::*;
-use rust_lavalink::session::*;
+use rust_lavalink::audio::filters::{
+    Equalizer, FilterChain, Timescale, Tremolo, Vibrato,
+    Rotation, ChannelMix, LowPass, Distortion, Compression,
+};
+use rust_lavalink::session::{
+    SessionManager, SessionConfig, Player,
+    EqualizerBand as SessionEqualizerBand,
+};
 use rust_lavalink::util::crypto;
 use rust_lavalink::error::LavalinkError;
 
@@ -26,12 +32,12 @@ fn bench_volume_control(c: &mut Criterion) {
 
 /// Benchmark equalizer filter
 fn bench_equalizer(c: &mut Criterion) {
-    let bands = vec![
-        EqualizerBand { band: 0, gain: 0.25 },
-        EqualizerBand { band: 1, gain: -0.1 },
-        EqualizerBand { band: 2, gain: 0.0 },
-        EqualizerBand { band: 3, gain: 0.15 },
-        EqualizerBand { band: 4, gain: -0.05 },
+    let bands: Vec<SessionEqualizerBand> = vec![
+        SessionEqualizerBand { band: 0, gain: 0.25 },
+        SessionEqualizerBand { band: 1, gain: -0.1 },
+        SessionEqualizerBand { band: 2, gain: 0.0 },
+        SessionEqualizerBand { band: 3, gain: 0.15 },
+        SessionEqualizerBand { band: 4, gain: -0.05 },
     ];
     let eq = Equalizer::from_bands(&bands);
     let mut samples: Vec<f32> = vec![0.1f32; 1920];
@@ -47,7 +53,7 @@ fn bench_equalizer(c: &mut Criterion) {
 
 /// Benchmark tremolo filter
 fn bench_tremolo(c: &mut Criterion) {
-    let mut tremolo = TremoloFilter::new(5.0, 0.5);
+    let mut tremolo = Tremolo::new(5.0, 0.5);
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("tremolo_5hz_1920_samples", |b| {
@@ -61,7 +67,7 @@ fn bench_tremolo(c: &mut Criterion) {
 
 /// Benchmark vibrato filter
 fn bench_vibrato(c: &mut Criterion) {
-    let mut vibrato = VibratoFilter::new(5.0, 0.5);
+    let mut vibrato = Vibrato::new(5.0, 0.5);
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("vibrato_5hz_1920_samples", |b| {
@@ -75,7 +81,7 @@ fn bench_vibrato(c: &mut Criterion) {
 
 /// Benchmark rotation filter
 fn bench_rotation(c: &mut Criterion) {
-    let mut rotation = RotationFilter::new(5.0);
+    let mut rotation = Rotation::new(5.0);
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("rotation_5hz_1920_samples", |b| {
@@ -89,7 +95,7 @@ fn bench_rotation(c: &mut Criterion) {
 
 /// Benchmark channel mix (karaoke)
 fn bench_channel_mix(c: &mut Criterion) {
-    let karaoke = ChannelMixFilter::karaoke();
+    let karaoke = ChannelMix::karaoke();
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("channel_mix_karaoke_1920_samples", |b| {
@@ -103,7 +109,7 @@ fn bench_channel_mix(c: &mut Criterion) {
 
 /// Benchmark low pass filter
 fn bench_low_pass(c: &mut Criterion) {
-    let mut lp = LowPassFilter::new(0.9);
+    let mut lp = LowPass::new(0.9);
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("low_pass_0.9_1920_samples", |b| {
@@ -117,7 +123,7 @@ fn bench_low_pass(c: &mut Criterion) {
 
 /// Benchmark distortion filter
 fn bench_distortion(c: &mut Criterion) {
-    let dist = DistortionFilter::new(0.5, 0.5);
+    let dist = Distortion::new(0.5, 0.5);
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("distortion_0.5_1920_samples", |b| {
@@ -131,7 +137,7 @@ fn bench_distortion(c: &mut Criterion) {
 
 /// Benchmark compression filter
 fn bench_compression(c: &mut Criterion) {
-    let mut comp = CompressionFilter::default();
+    let mut comp = Compression::default();
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("compression_default_1920_samples", |b| {
@@ -145,7 +151,7 @@ fn bench_compression(c: &mut Criterion) {
 
 /// Benchmark timescale filter
 fn bench_timescale(c: &mut Criterion) {
-    let ts = TimescaleFilter::new(1.5, 1.0, 1.0);
+    let ts = Timescale::new(1.5, 1.0, 1.0);
     let mut samples: Vec<f32> = vec![0.5f32; 1920];
 
     c.bench_function("timescale_1.5x_1920_samples", |b| {
@@ -159,11 +165,13 @@ fn bench_timescale(c: &mut Criterion) {
 
 /// Benchmark session manager operations
 fn bench_session_manager(c: &mut Criterion) {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let config = SessionConfig::default();
+    let manager = rt.block_on(SessionManager::new(&config)).unwrap();
+
     c.bench_function("session_create_get", |b| {
         b.iter(|| {
-            let config = SessionConfig::default();
-            let manager = black_box(SessionManager::new(&config).unwrap());
-            let _ = black_box(manager.get_or_create_player("main", "guild1").unwrap());
+            let _ = black_box(rt.block_on(manager.get_or_create_player("main", "guild1")).unwrap());
         })
     });
 }
@@ -206,16 +214,16 @@ fn bench_crypto(c: &mut Criterion) {
 fn bench_filter_chain_all(c: &mut Criterion) {
     let mut chain = FilterChain::new();
     chain.equalizer = Some(Equalizer::from_bands(&[
-        EqualizerBand { band: 0, gain: 0.25 },
+        SessionEqualizerBand { band: 0, gain: 0.25 },
     ]));
-    chain.timescale = Some(Timescale { speed: 1.1, pitch: 1.0, rate: 1.0 });
-    chain.tremolo = Some(Tremolo { frequency: 5.0, depth: 0.3 });
-    chain.vibrato = Some(Vibrato { frequency: 5.0, depth: 0.2 });
-    chain.rotation = Some(Rotation { frequency_hz: 3.0 });
+    chain.timescale = Some(Timescale::new(1.1, 1.0, 1.0));
+    chain.tremolo = Some(Tremolo::new(5.0, 0.3));
+    chain.vibrato = Some(Vibrato::new(5.0, 0.2));
+    chain.rotation = Some(Rotation::new(3.0));
     chain.channel_mix = Some(ChannelMix { left_to_left: 1.0, left_to_right: 0.0, right_to_left: 0.0, right_to_right: 1.0 });
-    chain.low_pass = Some(LowPass { smoothing: 0.8 });
-    chain.distortion = Some(Distortion { distortion: 0.3, dry_wet: 0.4 });
-    chain.compression = Some(Compression { threshold: -1.0, makeup_gain: 1.0, attack: 0.003, release: 0.1, ratio: 4.0, knee: 2.0 });
+    chain.low_pass = Some(LowPass::new(0.8));
+    chain.distortion = Some(Distortion::new(0.3, 0.4));
+    chain.compression = Some(Compression::new(-1.0, 1.0, 0.003, 0.1, 4.0, 2.0));
 
     let mut samples: Vec<f32> = vec![0.3f32; 1920];
 
