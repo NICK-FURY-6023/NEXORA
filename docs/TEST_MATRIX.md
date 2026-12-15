@@ -93,7 +93,7 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 ## Coverage summary
 
 - Implemented/verified read-only HTTP cases: 22/22 live differential cases, plus 28 Rust integration tests (10 `api_parity`, 18 `rest_compat`).
-- Slice 2 sessions/players: 24 `session_player` integration tests, plus a live 23335 smoke for route/error paths. The 24 tests cover P01–P15, P17–P20, media placeholders, concurrency, shutdown/expiry and stats; REST-16 is a provisional negative control, full-track noReplace is BLOCKED.
+- Slice 2 sessions/players: 29 `session_player` integration tests plus 2 `session_store` unit tests (31 total). They cover P01–P15, P17–P20, media placeholders, concurrency, shutdown/expiry, stats, filter defaults/null semantics, unknown-session 404 precedence, and the 501 volume/filter order; REST-16 is a provisional negative control, full-track real-encoded noReplace remains BLOCKED.
 - Deferred: WebSocket, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
-- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (52 tests).
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (59 tests).
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.

@@ -27,7 +27,8 @@
 Status: 2026-12-15 — foundation plus the read-only slice are implemented and
 verified: `cargo build`/fmt/clippy clean, 28 Phase A integration tests pass,
 22/22 captured read-only cases pass in a live differential on isolated 23335,
-and Slice 2 adds 24 `session_player` tests (52/52 workspace). This does not
+and Slice 2 adds 29 `session_player` integration tests and 2
+  `session_store` unit tests (59/59 workspace). This does not
 claim complete Lavalink 4.3.0 compatibility. Slice 2 is implemented and
 verified; the next work is Slice 3 (WebSocket lifecycle and events).
 
@@ -61,8 +62,8 @@ Acceptance criteria:
 
 ### Slice 2 — Sessions and players (in-memory, no voice) — implemented and verified
 
-Status: 2026-12-15 — implemented and verified: `session_player` 24/24, full
-workspace 52/52, fmt/clippy/build clean, live 23335 smoke for route/error
+Status: 2026-12-15 — implemented and verified: `session_player` 29/29 plus
+2/2 unit, full workspace 59/59, fmt/clippy/build clean, live 23335 smoke for route/error
 paths. No complete-compatibility claim. Public REST has no session-create route
 (WebSockets are out of scope); tests use the internal create seam. Real voice,
 WebSocket replay, codec decode and real-track noReplace remain blocked/
@@ -85,7 +86,7 @@ unresolved.
 
 Acceptance: captured player/session statuses/messages; 200 PATCH; 204 DELETE;
 404 messages; explicit side-effect decision (implemented placeholder model);
-tests pass (24/24 Slice 2, 52/52 workspace); docs updated. No complete-
+tests pass (29/29 Slice 2 + 2/2 unit, 59/59 workspace); docs updated. No complete-
 compatibility claim; real voice/WebSocket/codec/real-track noReplace remain
 blocked/unresolved.
 

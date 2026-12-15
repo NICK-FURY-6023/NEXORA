@@ -193,8 +193,10 @@ current Rust code implements it, defers it, or only tests its validation path.
 - Classification: no-track behavior `PRESERVE`; real-track behavior
   `UNRESOLVED`/BLOCKED.
 - Decision: Slice 2 implements the noTrack/noReplace semantics and the
-  source-shaped real-track skip; it leaves real-track noReplace unverified
-  until a safe fixture exists. No track is fabricated.
+  source-shaped real-track skip, applying voice/volume/filters before the skip
+  as the source does. A seeded synthetic-track unit test covers the skip and
+  confirms the old track is preserved; real encoded-track noReplace remains
+  BLOCKED until a safe fixture exists. No track is fabricated.
 - First slice: deferred.
 
 ## 12. Codec parity and valid encoded-track decoding are blocked
@@ -322,13 +324,15 @@ current Rust code implements it, defers it, or only tests its validation path.
   track/noReplace validation, media placeholders, session association and
   cleanup. No public session-create route (WebSocket out of scope); tests use
   the internal create seam.
-- `tests/session_player.rs`: 24 tests, all passing. They cover P01–P15 and
+- `tests/session_player.rs`: 29 integration tests plus 2 `session_store`
+  unit tests (31 total), all passing. They cover P01–P15 and
   P17–P20 plus the REST-16 provisional case,
   concurrency, invalid guild IDs, media placeholders/failed voice, stats,
   expiry/shutdown, combined-session partial mutation, the
-  `resuming:false`-while-paused timer quirk, and the player-created-before-
-  failed-voice case. Full workspace: 52 tests (10 api_parity, 18 rest_compat,
-  24 session_player).
+  `resuming:false`-while-paused timer quirk, filter defaults/null semantics,
+  unknown-session 404 precedence, and the player-created-before-
+  failed-voice case. Full workspace: 59 tests (10 api_parity, 18 rest_compat,
+  29 session_player, 2 session_store).
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo build --workspace` pass. Live 23335 smoke passed `/version`,
   `/v4/stats`, `/v4/info`, 404/400/500 route cases with a synthetic password.
@@ -387,5 +391,5 @@ current Rust code implements it, defers it, or only tests its validation path.
   matrix completeness.
 - First slice: 28 Rust tests and 22/22 live captured cases pass; no complete
   compatibility claim.
-- Slice 2: 24 `session_player` tests and live 23335 smoke pass; full workspace
-  52 tests; no complete compatibility claim.
+- Slice 2: 31 `session_player`/`session_store` tests and live 23335 smoke
+  pass; full workspace 59 tests; no complete compatibility claim.

@@ -306,7 +306,8 @@ Rationale: the source-verified media side effect must be modeled explicitly;
 in-memory storage matches the documented in-memory scope and avoids pretending
 to be a WebSocket/codec/voice implementation.
 
-Status: implemented. `tests/session_player.rs` 24/24; full workspace 52/52.
+Status: implemented. `tests/session_player.rs` 29/29 plus 2/2 unit;
+full workspace 59/59.
 See `MEDIA_CONNECTION_DESIGN.md` and `COMPATIBILITY_EXCEPTIONS.md` §9/§20.
 Unresolved: real voice/gateway, WebSocket handshake/resume replay, real-track
 noReplace, codec decode.
@@ -368,9 +369,9 @@ Date: 2026-12-15
 
 Decision: verify Slice 2 with `cargo fmt --check`, `cargo clippy --workspace
 --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test
---workspace` (52 passed/0 failed), and a live 23335 smoke for route/error
+--workspace` (58 passed/0 failed), and a live 23335 smoke for route/error
 paths. Stateful P01–P15, P17–P20 and the REST-16 provisional case are covered
-by 24 integration tests; no oracle
+by 28 integration tests plus 2 unit tests; no oracle
 was touched and 23334 remains untouched.
 
 Rationale: the integration tests use the real router and captured shapes; the

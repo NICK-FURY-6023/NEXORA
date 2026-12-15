@@ -134,8 +134,8 @@ Voice PATCH flow:
   `tests/session_player.rs::player_create_get_delete_and_list` cover the
   internal count and stable GET body. `voice_failure_preserves_prior_volume_
   and_filters`, `voice_failure_creates_player_before_500`, and
-  `player_track_stop_501_and_atomicity` cover the voice ordering/atomicity and
-  player-created-before-500 cases. The public API has no media endpoint.
+  `player_track_stop_and_501_volume_order` cover the voice ordering and the
+  501 volume/filter order, plus player-created-before-500 cases. The public API has no media endpoint.
 - Current data model: `SessionEntry.media_connections` is the placeholder set;
   `PlayerData.voice` is the media voice info slot, and serialization creates the
   placeholder. The design does not claim where a future real voice server info

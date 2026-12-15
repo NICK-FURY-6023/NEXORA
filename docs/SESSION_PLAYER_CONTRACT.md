@@ -133,6 +133,14 @@ P03/P04 (P05/P06/P11 use volume 80 and `filters: {"volume":0.5}`):
   default is `{}` (P03/P04). PATCH filters replaces the whole filter set
   (`FilterChain.parse` builds a new chain from the request), so P06 yields
   `{"volume":0.5}` while retaining player volume 80.
+  Missing nested fields use the Kotlin filter defaults (for example tremolo
+  `2.0`/`0.5`, channelMix `1/0/0/1`, lowPass `20`, equalizer gain `1.0`); a
+  PATCH with `{"filters":{"tremolo":{}}}` therefore stores the full default
+  object. Explicit null on non-nullable `volume`/`equalizer` is rejected with
+  400 during deserialization; explicit null on a nullable nested filter (for
+  example `"tremolo":null`) clears that filter. The null-clearing behavior is
+  an implementation decision from the nullable `Omissible` shape, not
+  oracle-captured.
 
 ### 3.2 PATCH semantics implemented
 
@@ -184,20 +192,24 @@ Field rules:
   3. `track: {"encoded": null}` (or top-level `encodedTrack: null`) with no
      identifier -> 200 stop: track becomes null, paused becomes the request
      value or false; this does not decode.
-  4. Invalid base64 or valid base64 with no decoder -> 501
+  4. Encoded track (including valid base64) -> 501
      `Not Implemented` / `Encoded-track decoding is not implemented; codec
-     parity is blocked`. The player PATCH uses 501 for invalid base64, while
-     the separate `/v4/decodetrack` endpoint uses the captured 500 for the
-     same invalid fixture; that difference is player-specific and not
-     oracle-captured for the player path. No valid encoded track is fabricated.
-  5. The 501 is atomic for volume/filters: it returns before applying them, so
-     a failed replacement leaves prior volume/filters unchanged (tested).
+     parity is blocked`. Slice 2 has no decoder, so no valid track is fabricated.
+     The player PATCH does not distinguish invalid base64 from valid base64;
+     `/v4/decodetrack` separately returns the captured 500 for invalid base64.
+  5. Voice/volume/filters are applied before the track block. A 501 therefore
+     leaves the old track but applies the new volume/filters (reference order);
+     the `encoded:null` stop clears the track and applies paused/volume/filters.
+     The 501 is not atomic for volume/filters. The earlier plan text claiming a
+     501 returns before volume/filters was source-wrong; the implementation and
+     test now assert the reference order.
 - `noReplace=true` (query parameter, not a body field) with an existing track:
   skip the replacement after applying voice/volume/filters and preserve the
   current track/paused/position/endTime semantics described in the source; the
   source skips paused/position/endTime on a noReplace+track replacement. This
-  path is present but is NOT tested with a real track because no safe valid
-  fixture exists; full-track noReplace is BLOCKED/DEFERRED.
+  path is covered by a unit test with a seeded synthetic track (old track
+  preserved while volume/filters apply); a real encoded track remains
+  BLOCKED/DEFERRED because no codec/valid fixture exists.
 - `noReplace=true` with no existing track: apply the non-track fields
   (`REST-16_noreplace_no_track`, 23333 artifact; provisional/source-derived,
   not a clean 23334 P16 capture). `{"volume":300}` -> 200, volume 300,
@@ -293,19 +305,20 @@ Voice:
   the REST-16 noTrack noReplace artifact is documented as provisional/source-
   derived, not a clean 23334 P16.
 - Tests cover create/get/list/update/delete, unknown session/player, validation,
-  voice ordering/atomicity, combined-session partial mutation, concurrency,
+  voice ordering and 501 volume/filter order, combined-session partial mutation, concurrency,
   timeout expiry/resume cleanup, shutdown and stats counts.
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo build --workspace`, `cargo test --workspace` all pass: 24/24
-  `session_player`, 52/52 workspace.
+  `cargo build --workspace`, `cargo test --workspace` all pass: 29/29
+  `session_player` + 2/2 unit, 59/59 workspace.
 - No complete-compatibility claim; unresolved items remain documented.
 
 ## 7. Slice 2 evidence and notes
 
-- `tests/session_player.rs` has 24 tests. The full workspace is 52 tests:
-  10 `api_parity`, 18 `rest_compat` (Phase A) and 24 `session_player`.
+- `tests/session_player.rs` has 29 tests plus 2 `session_store` unit tests
+  (31 total). The full workspace is 59 tests: 10 `api_parity`, 18 `rest_compat`
+  (Phase A), 29 `session_player`, and 2 `session_store`.
 - New regression tests: `voice_failure_preserves_prior_volume_and_filters`,
-  `player_track_stop_501_and_atomicity`,
+  `player_track_stop_and_501_volume_order`,
   `session_patch_combined_body_is_source_partial`,
   `session_resuming_false_while_paused_does_not_cancel_timer`, and
   `voice_failure_creates_player_before_500`.
@@ -327,4 +340,4 @@ Voice:
 - Live smoke on 127.0.0.1:23335 with a synthetic password verified
   `/version`, `/v4/stats`, `/v4/info`, missing-session/player 404s, invalid
   guild 400, route-planner 500 and unknown-route 404. The stateful P01–P15
-  cases are covered by the 24 integration tests.
+  cases are covered by the 28 integration tests and 2 unit tests.

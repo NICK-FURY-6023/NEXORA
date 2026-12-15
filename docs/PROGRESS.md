@@ -91,9 +91,9 @@ GET/PATCH implementation.
 ## Slice 2 — in-memory sessions and player REST
 
 Status: implemented and verified on `feature/lavalink-rust-migration`; not a
-complete-compatibility claim. 24 `session_player` integration tests pass, plus
-the full workspace 52 tests (10 `api_parity`, 18 `rest_compat`, 24
-`session_player`). `cargo fmt --check`, `cargo clippy --workspace --all-targets
+complete-compatibility claim. 29 `session_player` integration tests and 2
+`session_store` unit tests pass, plus the full workspace 59 tests (10
+`api_parity`, 18 `rest_compat`, 29 `session_player`, 2 `session_store`). `cargo fmt --check`, `cargo clippy --workspace --all-targets
 -- -D warnings`, `cargo build --workspace` and `cargo test --workspace` pass.
 Live 23335 smoke passed `/version`, `/v4/stats`, `/v4/info`, 404/400/500 route
 cases with a synthetic password.
@@ -109,7 +109,8 @@ cases with a synthetic password.
   rearm, non-resumable pause, shutdown, stats counts, validation.
 - `crates/lavalink-server/src/{handlers,main,lib}.rs`: session/player routes,
   stats from the store, `Allow` mapping, graceful shutdown.
-- `crates/lavalink-server/tests/session_player.rs`: 24 integration tests.
+- `crates/lavalink-server/tests/session_player.rs`: 29 integration tests
+  plus 2 `session_store` unit tests (31 total).
 - `docs/SESSION_PLAYER_CONTRACT.md`, `docs/MEDIA_CONNECTION_DESIGN.md`,
   `docs/TEST_MATRIX.md`, `docs/COMPATIBILITY_EXCEPTIONS.md`,
   `docs/IMPLEMENTATION_PLAN.md`, `docs/DECISION_LOG.md`.
@@ -135,9 +136,10 @@ cases with a synthetic password.
 
 ### Verified gates
 
-- 24/24 `session_player`; 52/52 workspace; fmt/clippy/build clean.
+- 29/29 `session_player` + 2/2 unit; 59/59 workspace; fmt/clippy/build clean.
 - Live 23335 smoke for route/error paths; stateful P01–P15, P17–P20 and the
-  REST-16 provisional case covered by the 24 integration tests. Full-track
+  REST-16 provisional case covered by the 29 integration tests and 2 unit
+  tests. Full-track
   noReplace, real voice, WebSocket and codec remain blocked/unresolved.
 - No complete-compatibility claim; see `COMPATIBILITY_EXCEPTIONS.md` §20.
 
