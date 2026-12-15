@@ -1,0 +1,22 @@
+[package]
+name = "lavalink-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+base64 = { workspace = true }
+lavalink-config = { path = "../lavalink-config" }
+lavalink-error = { path = "../lavalink-error" }
+lavalink-protocol = { path = "../lavalink-protocol" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sysinfo = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+tower = { workspace = true }
