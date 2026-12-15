@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::{
     body::Body,
-    extract::{rejection::JsonRejection, Query, Request, State},
+    extract::{rejection::JsonRejection, Path, Query, Request, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -14,6 +14,9 @@ use lavalink_protocol::{
     error::ErrorResponse,
     info::{Git, Info, Plugin, Version},
     load::LoadResult,
+    omissible::Omissible,
+    player::PlayerUpdate,
+    session::SessionUpdate,
     stats::{Cpu, Memory, Stats},
 };
 
@@ -67,6 +70,29 @@ pub struct DecodeTrackQuery {
     pub track: Option<String>,
 }
 
+#[derive(serde::Deserialize)]
+pub struct NoReplaceQuery {
+    #[serde(rename = "noReplace")]
+    pub no_replace: Option<String>,
+}
+
+fn parse_guild(raw: &str, path: &str) -> Result<u64, Response> {
+    raw.parse::<u64>().map_err(|_| {
+        error_response(ApiError::bad_request(
+            format!("Invalid guild id: {raw}"),
+            path,
+        ))
+    })
+}
+
+fn parse_no_replace(query: &NoReplaceQuery, path: &str) -> Result<bool, Response> {
+    match query.no_replace.as_deref() {
+        None | Some("false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(_) => Err(error_response(ApiError::malformed_body(path))),
+    }
+}
+
 pub async fn version() -> Response {
     axum::http::Response::builder()
         .status(StatusCode::OK)
@@ -99,6 +125,7 @@ fn info_payload(filters: &[String]) -> Info {
 }
 
 fn stats_payload(state: &AppState) -> Stats {
+    let (players, playing_players) = state.sessions.stats();
     let mut system = sysinfo::System::new();
     system.refresh_all();
     let total = system.total_memory();
@@ -108,8 +135,8 @@ fn stats_payload(state: &AppState) -> Stats {
 
     Stats {
         frame_stats: None,
-        players: 0,
-        playing_players: 0,
+        players,
+        playing_players,
         uptime: state.started_at.elapsed().as_millis() as u64,
         memory: Memory {
             free,
@@ -122,6 +149,102 @@ fn stats_payload(state: &AppState) -> Stats {
             system_load: 0.0,
             lavalink_load: 0.0,
         },
+    }
+}
+
+pub async fn get_players(
+    State(state): State<Arc<AppState>>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let path = format!("/v4/sessions/{session_id}/players");
+    match state.sessions.get_players(&session_id, &path) {
+        Ok(players) => Json(players).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+pub async fn get_player(
+    State(state): State<Arc<AppState>>,
+    Path((session_id, guild_id)): Path<(String, String)>,
+) -> Response {
+    let path = format!("/v4/sessions/{session_id}/players/{guild_id}");
+    let guild_id = match parse_guild(&guild_id, &path) {
+        Ok(guild_id) => guild_id,
+        Err(response) => return response,
+    };
+    match state.sessions.get_player(&session_id, guild_id, &path) {
+        Ok(player) => Json(player).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+pub async fn patch_player(
+    State(state): State<Arc<AppState>>,
+    Path((session_id, guild_id)): Path<(String, String)>,
+    Query(query): Query<NoReplaceQuery>,
+    payload: Result<Json<PlayerUpdate>, JsonRejection>,
+) -> Response {
+    let path = format!("/v4/sessions/{session_id}/players/{guild_id}");
+    let guild_id = match parse_guild(&guild_id, &path) {
+        Ok(guild_id) => guild_id,
+        Err(response) => return response,
+    };
+    let update = match payload {
+        Ok(Json(update)) => update,
+        Err(_) => return error_response(ApiError::malformed_body(&path)),
+    };
+    let no_replace = match parse_no_replace(&query, &path) {
+        Ok(no_replace) => no_replace,
+        Err(response) => return response,
+    };
+    match state
+        .sessions
+        .patch_player(&session_id, guild_id, &update, no_replace, &path)
+    {
+        Ok(player) => Json(player).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+pub async fn destroy_player(
+    State(state): State<Arc<AppState>>,
+    Path((session_id, guild_id)): Path<(String, String)>,
+) -> Response {
+    let path = format!("/v4/sessions/{session_id}/players/{guild_id}");
+    let guild_id = match parse_guild(&guild_id, &path) {
+        Ok(guild_id) => guild_id,
+        Err(response) => return response,
+    };
+    match state.sessions.destroy_player(&session_id, guild_id, &path) {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+pub async fn patch_session(
+    State(state): State<Arc<AppState>>,
+    Path(session_id): Path<String>,
+    payload: Result<Json<SessionUpdate>, JsonRejection>,
+) -> Response {
+    let path = format!("/v4/sessions/{session_id}");
+    let update = match payload {
+        Ok(Json(update)) => update,
+        Err(_) => return error_response(ApiError::malformed_body(&path)),
+    };
+    let resuming = match update.resuming {
+        Omissible::Present(value) => Some(value),
+        Omissible::Omitted => None,
+    };
+    let timeout = match update.timeout {
+        Omissible::Present(value) => Some(value),
+        Omissible::Omitted => None,
+    };
+    match state
+        .sessions
+        .patch_session(&session_id, resuming, timeout, &path)
+    {
+        Ok(session) => Json(session).into_response(),
+        Err(error) => error_response(error),
     }
 }
 
@@ -269,7 +392,21 @@ fn allowed_methods(path: &str) -> Option<&'static str> {
             Some("POST")
         }
         "/v4/loadtracks" | "/v4/decodetrack" => Some("GET"),
-        _ => None,
+        _ => {
+            if let Some(rest) = path.strip_prefix("/v4/sessions/") {
+                if !rest.contains('/') {
+                    Some("PATCH")
+                } else if rest.strip_suffix("/players").is_some() {
+                    Some("GET")
+                } else if rest.contains("/players/") {
+                    Some("GET,PATCH,DELETE")
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
     }
 }
 

@@ -18,15 +18,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;
     let state = Arc::new(AppState::new(config));
     let addr = state.config.bind_addr;
+    let shutdown_state = state.clone();
     let app = app(state);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("Lavalink Rust compatibility server listening on http://{addr}");
 
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
+        .with_graceful_shutdown(async move {
             let _ = tokio::signal::ctrl_c().await;
             tracing::info!("shutdown signal received");
+            shutdown_state.shutdown();
         })
         .await?;
 

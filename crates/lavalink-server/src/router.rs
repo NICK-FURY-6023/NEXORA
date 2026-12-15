@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::{
     middleware,
-    routing::{get, post},
+    routing::{get, patch, post},
     Router,
 };
 
@@ -28,6 +28,17 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/v4/loadtracks", get(handlers::loadtracks))
         .route("/v4/decodetrack", get(handlers::decodetrack))
         .route("/v4/decodetracks", post(handlers::decodetracks))
+        .route("/v4/sessions/{session_id}", patch(handlers::patch_session))
+        .route(
+            "/v4/sessions/{session_id}/players",
+            get(handlers::get_players),
+        )
+        .route(
+            "/v4/sessions/{session_id}/players/{guild_id}",
+            get(handlers::get_player)
+                .patch(handlers::patch_player)
+                .delete(handlers::destroy_player),
+        )
         .route("/", get(handlers::root_stub).head(handlers::root_stub))
         .route(
             "/v3/websocket",

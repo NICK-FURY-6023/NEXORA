@@ -6,6 +6,7 @@ pub mod auth;
 pub mod handlers;
 pub mod headers;
 pub mod router;
+pub mod session_store;
 pub mod state;
 
 pub fn app(state: Arc<state::AppState>) -> Router {
