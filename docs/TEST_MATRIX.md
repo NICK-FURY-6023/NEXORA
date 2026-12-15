@@ -1,8 +1,15 @@
-# Test matrix — first read-only slice
+# Test matrix — read-only slice + Slice 2 sessions/players
 
-Scope: the Rust read-only slice in `F:\Lavalink-Rust`.
-Evidence: 23334 normalized captures `20261215T073027Z` unless noted; 23333 `run-8` for CODEC/error-path context.
-Statuses: `PASS` = implemented and verified by a Rust test and/or live differential; `DEFERRED` = not implemented in this slice; `UNRESOLVED` = insufficient evidence or valid-input not captured; `BLOCKED` = requires a safe corpus/approval.
+Scope: the Rust read-only slice and the Slice 2 in-memory sessions/players
+REST slice in `F:\Lavalink-Rust`.
+Evidence: 23334 normalized captures `20261215T073027Z` unless noted;
+23334 `20261215T073017Z` P01–P16, `20261215T073412Z` resume flow;
+23333 `run-8` for CODEC/error-path context.
+Statuses: `PASS` = implemented and verified by a Rust test and/or live
+differential; `DEFERRED` = not implemented; `UNRESOLVED` = insufficient
+evidence or valid-input not captured; `BLOCKED` = requires a safe corpus/
+approval. `INFERRED` = implementation choice from source/dependency behavior,
+not oracle-observed.
 
 Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are shape-checked or excluded, never exact-valued.
 
@@ -43,10 +50,28 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 
 ## Sessions/players (23334 P01–P16; 23333 REST-09..18)
 
-| ID | Endpoint/event | Status | Notes |
-|---|---|---|---|
-| P01–P16 | Player/session GET/PATCH/DELETE, stats with player, voice, side effects | DEFERRED/UNRESOLVED | No session/player store or media-connection model in this slice. P04 GET side effect and P11 voice-failure bodies are not implemented; do not fake them. |
-| REST-09..18 | 23333 player/session routes | DEFERRED | Same reason; some overlap with R12–R16 above. |
+| ID | Endpoint/event | Reference observation | Rust test / live differential | Status |
+|---|---|---|---|---|
+| P01 | `GET /v4/sessions/{id}/players` empty | 200 `[]` | `player_create_get_delete_and_list` (empty list after delete) | PASS |
+| P02 | `GET` unknown player | 404 `Player not found` | `player_unknown_session_and_guild`; `player_destroy_unknown_guild_keeps_existing` | PASS |
+| P03 | `PATCH` create volume 50 | 200 player, volume 50, defaults | `player_create_get_delete_and_list` | PASS |
+| P04 | `GET` stable media side effect | 200 stable body; placeholder created | `media_connection_side_effect_on_patch_and_get` (internal placeholder count 1) | PASS (placeholder model; external voice UNRESOLVED) |
+| P05/P06 | volume/pause/filters PATCH | 200 with new state | `player_update_pause_position_and_filters`; `player_disabled_filter_returns_400` | PASS |
+| P07 | unknown JSON fields ignored | 200, state preserved | `player_malformed_json_and_unknown_fields` (unknown field ignored; malformed 400) | PASS |
+| P08 | malformed JSON | 400 `Bad Request` | `player_malformed_json_and_unknown_fields` | PASS |
+| P09 | `endTime` 0 | 400 `End time must be greater than 0` | `player_track_block_and_validation` | PASS |
+| P10 | valid voice object, no voice server | 500 `Failed to connect to voice server` | `media_connection_side_effect_on_patch_and_get` | PASS (VoiceNotImplemented abstraction; real voice UNRESOLVED) |
+| P11 | GET after failed voice PATCH | 200 empty voice, prior volume/filters; placeholder restored | `media_connection_side_effect_on_patch_and_get` | PASS (placeholder model; external voice UNRESOLVED) |
+| P12 | session PATCH `{"timeout":60}` | 200 `{"resuming":false,"timeout":60}` | `session_patch_omissible_and_errors` | PASS |
+| P13 | stats with one player | 200, players 1, playingPlayers 0 | `stats_counts_players_and_playing` | PASS |
+| P14 | `DELETE` player | 204 empty | `player_create_get_delete_and_list` | PASS |
+| P15 | `GET` unknown player in existing session | 404 `Player not found` | `player_unknown_session_and_guild` | PASS |
+| REST-16 (23333, provisional) | noTrack noReplace with no track | 23333 REST-16 artifact; no clean 23334 P16 capture | `player_track_block_and_no_replace_without_track` | PASS provisional/source-derived; noTrack negative control, full-track noReplace BLOCKED |
+| P17 | session PATCH invalid timeout 0 | 400 `Timeout must be greater than 0` | `session_patch_omissible_and_errors` | PASS |
+| P18 | concurrent player updates | last successful write wins; values in range | `concurrent_player_updates` | PASS |
+| P19 | shutdown clears players | 0 players after shutdown | `session_shutdown_clears_players` | PASS |
+| P20 | session expiry destroys players | 404 after expiry; stats 0 | `session_expiry_after_resumable_pause` | PASS |
+| REST-09..18 | 23333 player/session routes | overlapping R12–R16/P01–P16 | Covered by the same P01–P16 integration tests | PASS/PARTIAL — see contract for exact route coverage; some 23333 cases are not separately captured. |
 
 ## WebSocket (23334 W01–W09; 23333 WS-01..12)
 
@@ -68,5 +93,7 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 ## Coverage summary
 
 - Implemented/verified read-only HTTP cases: 22/22 live differential cases, plus 28 Rust integration tests (10 `api_parity`, 18 `rest_compat`).
-- Deferred: sessions/players, WebSocket, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
+- Slice 2 sessions/players: 22 `session_player` integration tests, plus a live 23335 smoke for route/error paths. The 22 tests cover P01–P16, P17–P20, media placeholders, concurrency, shutdown/expiry and stats; noTrack noReplace is covered as a negative control, full-track noReplace is BLOCKED.
+- Deferred: WebSocket, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (50 tests).
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.

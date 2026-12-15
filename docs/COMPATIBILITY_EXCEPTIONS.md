@@ -24,8 +24,7 @@ current Rust code implements it, defers it, or only tests its validation path.
 - Classification: `PRESERVE`.
 - Decision: implement player PATCH as 200 JSON in the player slice. Do not "fix"
   it to 204 without explicit human approval.
-- First slice: deferred (no player store). Recorded so the next slice does not
-  introduce 204.
+- Slice 2: implemented as 200 JSON in the player slice; no 204.
 
 ## 2. Session PATCH returns 200 JSON
 
@@ -35,7 +34,7 @@ current Rust code implements it, defers it, or only tests its validation path.
 - G1: `REST-10_session_update`, `P12_player_patch_session_update`.
 - Classification: `PRESERVE`.
 - Decision: implement 200 JSON in the session slice. Not 204.
-- First slice: deferred.
+- Slice 2: implemented as 200 JSON in the session slice; not 204.
 
 ## 3. Route planner status 204, free endpoints disabled 500, malformed address 400
 
@@ -115,7 +114,9 @@ current Rust code implements it, defers it, or only tests its validation path.
   resume evidence.
 - Classification: `PRESERVE`.
 - Decision: implement the resume state machine in the session/WebSocket slice.
-  Do not treat a new-session ready as a resume.
+  Slice 2 implements the store half (`pause` -> `Resumable`/timeout,
+  `resume` -> Open with generation bump, expiry cleanup, non-resumable close);
+  the WebSocket handshake/ready replay remains Slice 3.
 - First slice: deferred.
 
 ## 8. Nonnumeric User-Id: 101 handshake, then 1011 close
@@ -155,9 +156,11 @@ current Rust code implements it, defers it, or only tests its validation path.
 - Classification: `PRESERVE` (source-verified side effect; the external voice
   observation is deferred/UNRESOLVED without a voice harness).
 - Decision: do not implement a read-only player GET/PATCH that skips media
-  connection creation. The player slice must either create the same connection
-  placeholder/model or record an explicit human-approved exception. Real voice
-  transport is deferred.
+  connection creation. Slice 2 implements the explicit placeholder model:
+  `SessionEntry.media_connections` ensures a placeholder on player serialization
+  and removes it on failed voice/DELETE/expiry/shutdown. Real voice transport
+  is deferred and remains UNRESOLVED.
+- Slice 2: placeholder implemented; real voice transport deferred.
 - First slice: deferred; no player store. This is why the first slice is
   read-only only.
 
@@ -189,9 +192,9 @@ current Rust code implements it, defers it, or only tests its validation path.
   full track noReplace is BLOCKED/DEFERRED").
 - Classification: no-track behavior `PRESERVE`; real-track behavior
   `UNRESOLVED`/BLOCKED.
-- Decision: implement the no-track/noReplace semantics in the player slice;
-  leave real-track noReplace unverified until a safe fixture exists. Do not
-  fabricate a track.
+- Decision: Slice 2 implements the noTrack/noReplace semantics and the
+  source-shaped real-track skip; it leaves real-track noReplace unverified
+  until a safe fixture exists. No track is fabricated.
 - First slice: deferred.
 
 ## 12. Codec parity and valid encoded-track decoding are blocked
@@ -206,6 +209,8 @@ current Rust code implements it, defers it, or only tests its validation path.
 - Decision: return 501 for valid base64 in the first slice, with a clear
   deferred message. Do not invent encoded payloads or claim codec parity.
   Later slices need a real corpus and cross-runtime tests.
+- Slice 2: valid path remains 501; captured invalid-base64 500 and malformed
+  400/empty/wrong-type 400 behavior remain implemented.
 - First slice: error paths implemented; valid path deferred/501.
 
 ## 13. PID/provenance inconsistency
@@ -250,6 +255,8 @@ current Rust code implements it, defers it, or only tests its validation path.
   intentionally changed).
 - Decision: keep 501 and a clear deferred message until codec parity is
   approved. Add a real fixture corpus before changing this.
+- Slice 2: valid path remains 501 and documented blocked; noTrack noReplace
+  and validation paths are implemented separately.
 - First slice: implemented as a documented gap.
 
 ## 16. Valid route planner free/address not captured
@@ -306,17 +313,44 @@ current Rust code implements it, defers it, or only tests its validation path.
 - `TEST_MATRIX.md` records the per-case status and the distinction between
   implemented/verified and deferred/unverified.
 
+## 20. Slice 2 verification (2026-12-15)
+
+- Implemented: in-memory `SessionStore` (Open/Resumable, generation-based
+  expiry, timeout rearm, non-resumable pause, shutdown) and player REST
+  create/get/list/update/destroy with volume/pause/position/filters/endTime,
+  track/noReplace validation, media placeholders, session association and
+  cleanup. No public session-create route (WebSocket out of scope); tests use
+  the internal create seam.
+- `tests/session_player.rs`: 19 tests, all passing. They cover P01–P20,
+  concurrency, invalid guild IDs, media placeholders/failed voice, stats and
+  expiry/shutdown. Full workspace: 47 tests (10 api_parity, 18 rest_compat,
+  19 session_player).
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo build --workspace` pass. Live 23335 smoke passed `/version`,
+  `/v4/stats`, `/v4/info`, 404/400/500 route cases with a synthetic password.
+- Media: explicit per-session/per-guild placeholder set, not a voice connection;
+  PATCH/GET create it, failed voice/DELETE/expiry/shutdown removes it. Real
+  voice/gateway state, `connected=true`, ping and audio remain UNRESOLVED.
+- Default volume 100 is INFERRED (Lavaplayer AudioPlayer default), not
+  oracle-observed. `endTime` with a track is not modeled because track
+  replacement is BLOCKED; validation still returns 400 for <= 0.
+- Remaining blockers: WebSocket handshake/resume replay, real voice/UDP/Opus/
+  DSP/DAVE, codec decode and full-track noReplace, valid route planner
+  address, and real-track playback. No complete-compatibility claim.
+
 ## Summary of decisions
 
 - Preserve all captured quirks and status codes; do not silently correct PATCH
   200, session PATCH 200, route planner 204/500, empty loadtrack 200, null
   frameStats, 101/1011 nonnumeric User-Id, or the invalid-base64 500 message.
-- Defer sessions/players/WebSocket/codec/voice until the side-effect and fixture
-  models are explicit. The first slice is read-only to avoid fake player/voice
-  behavior.
-- Return 501 for valid decode/valid route planner address only where the first
-  slice has no implementation; label these deferred, not compatible.
+- Defer WebSocket/codec/voice until the side-effect and fixture models are
+  explicit. Slice 2 implemented sessions/players with an explicit media
+  placeholder; WebSocket/codec/real voice remain deferred.
+- Return 501 for valid decode/valid route planner address only where the
+  implementation has no path; label these deferred, not compatible.
 - Record evidence/provenance issues separately; do not use stale PIDs or claim
   matrix completeness.
 - First slice: 28 Rust tests and 22/22 live captured cases pass; no complete
   compatibility claim.
+- Slice 2: 19 `session_player` tests and live 23335 smoke pass; full workspace
+  47 tests; no complete compatibility claim.

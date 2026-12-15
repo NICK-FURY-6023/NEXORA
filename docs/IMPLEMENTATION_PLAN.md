@@ -18,7 +18,9 @@
   production deployment in the initial scope.
 - The 23334 oracle is not stopped/restarted/reconfigured. The Rust default port
   is 23335.
-- No git initialization/commit/push unless the human explicitly asks.
+- No git initialization/commit/push unless the human explicitly asks. The
+  Slice 2 authorization explicitly requires the mandatory branch/push workflow
+  (D-025); other repositories/commits remain under the human's authority.
 
 ## Phase A — Foundation (current, first slice complete and verified)
 
@@ -56,7 +58,14 @@ Acceptance criteria:
 
 ## Phase B — Core protocol
 
-### Slice 2 — Sessions and players (in-memory, no voice)
+### Slice 2 — Sessions and players (in-memory, no voice) — implemented and verified
+
+Status: 2026-12-15 — implemented and verified: `session_player` 19/19, full
+workspace 47/47, fmt/clippy/build clean, live 23335 smoke for route/error
+paths. No complete-compatibility claim. Public REST has no session-create route
+(WebSockets are out of scope); tests use the internal create seam. Real voice,
+WebSocket replay, codec decode and real-track noReplace remain blocked/
+unresolved.
 
 - Add session store and player store; `PATCH /v4/sessions/{id}` returns 200 JSON
   with `resuming`/`timeout`; unknown session 404 `Session not found`.
@@ -74,7 +83,10 @@ Acceptance criteria:
   fake track/audio.
 
 Acceptance: captured player/session statuses/messages; 200 PATCH; 204 DELETE;
-404 messages; explicit side-effect decision; tests pass; docs updated.
+404 messages; explicit side-effect decision (implemented placeholder model);
+tests pass (19/19 Slice 2, 47/47 workspace); docs updated. No complete-
+compatibility claim; real voice/WebSocket/codec/real-track noReplace remain
+blocked/unresolved.
 
 ### Slice 3 — WebSocket lifecycle and events
 

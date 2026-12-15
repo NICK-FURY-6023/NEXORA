@@ -57,8 +57,9 @@ avoids fake player/voice behavior and can be tested against captured evidence.
 The user's scope excludes real voice/audio/UDP/DAVE/Opus/DSP in the initial
 implementation.
 
-Status: accepted. Next slice: in-memory sessions/players with explicit media-
-connection placeholder/exception; then WebSocket; then codec with a real corpus.
+Status: accepted for the first read-only slice. Slice 2 implements in-memory
+sessions/players with the explicit media placeholder below; WebSocket,
+codec/real voice and full-track noReplace remain deferred. See D-020–D-024.
 
 ## D-005 — Axum/Tokio/Serde stack, no Java/native link
 
@@ -219,7 +220,10 @@ release/version control authority.
 Rationale: the project rules say the human retains final authority; the task does
 not request commits.
 
-Status: accepted. If a git repo is required, the human/lead will authorize it.
+Status: accepted for the pre-Slice-2 baseline. The Slice 2 authorization
+explicitly requires the mandatory GitHub branch/push workflow, so D-025
+supersedes this for Slice 2 and later; preserve the pre-Slice-2 constraint for
+unrelated repositories/commits unless explicitly reauthorized.
 
 ## D-016 — Future crate boundaries: audio, session, voice, source
 
@@ -283,3 +287,113 @@ clean and passes 22/22 live cases; it is not a complete-compatibility claim.
 were set to defaults so its retained assertions match state-driven `/v4/info`.
 No G1 evidence was modified. Next slice: sessions/players with an explicit
 media-connection side-effect decision, then WebSocket.
+
+## D-020 — Slice 2 in-memory sessions/players with an explicit media placeholder
+
+Date: 2026-12-15
+
+Decision: implement `SessionStore` with Open/Resumable states, generation-based
+expiry, timeout rearm, non-resumable pause, shutdown and stats; implement player
+create/get/list/PATCH/DELETE with volume/pause/position/filters/endTime,
+track/noReplace validation, session association/cleanup and media placeholders.
+No public session-create route because WebSocket is out of scope; tests use an
+internal `create`/`create_with_id` seam. A valid voice PATCH returns 500
+`VoiceNotImplemented`; a failed voice call removes the guild placeholder and
+leaves prior state. Player GET/PATCH create a placeholder, not a real voice
+connection.
+
+Rationale: the source-verified media side effect must be modeled explicitly;
+in-memory storage matches the documented in-memory scope and avoids pretending
+to be a WebSocket/codec/voice implementation.
+
+Status: implemented. `tests/session_player.rs` 19/19; full workspace 47/47.
+See `MEDIA_CONNECTION_DESIGN.md` and `COMPATIBILITY_EXCEPTIONS.md` §9/§20.
+Unresolved: real voice/gateway, WebSocket handshake/resume replay, real-track
+noReplace, codec decode.
+
+## D-021 — Default volume 100 is an explicit inference
+
+Date: 2026-12-15
+
+Decision: a created player with no volume defaults to 100. This is the
+Lavaplayer `AudioPlayer` default per source/dependency inference, not an
+oracle-observed value (P01–P15 do not capture it). It is labeled INFERRED in
+`SESSION_PLAYER_CONTRACT.md` and `PROGRESS.md`.
+
+Rationale: the REST create path needs a defined default; using 0 would invent
+a different behavioral gap. If later evidence contradicts 100, record a
+compatibility exception and adjust; do not silently change it.
+
+Status: implemented as INFERRED. No oracle claim.
+
+## D-022 — Media placeholder vs real voice
+
+Date: 2026-12-15
+
+Decision: model the media side effect as a per-session/per-guild
+`HashSet<u64>` placeholder. It is created on player serialization, removed on
+failed voice/DELETE/expiry/shutdown, and is not serialized. `MediaConnection::connect`
+returns `VoiceNotImplemented`; voice PATCH is 500 with no voice state. There is
+no UDP/Opus/DSP/DAVE/Java/Koe implementation.
+
+Rationale: preserve the observable empty-voice/stable-body/500 shape while
+avoiding a fake successful voice connection. External gateway state remains
+UNRESOLVED.
+
+Status: implemented as a placeholder. See `MEDIA_CONNECTION_DESIGN.md`.
+No claim of real voice/media connectivity.
+
+## D-023 — No public session creation; test seam documented
+
+Date: 2026-12-15
+
+Decision: REST has no session-create endpoint. Sessions are seeded through
+`AppState.sessions.create*`/`create_with_id` in integration tests and reserved
+for the future WebSocket handler. A production deployment must create sessions
+through WebSocket; this slice has no production REST path for that.
+
+Rationale: the reference creates sessions on WebSocket handshake; adding a
+REST create route would invent an endpoint. The test seam is not a protocol
+endpoint and must not be exposed.
+
+Status: accepted and documented. Slice 3 (WebSocket) must add the real
+handshake and exercise resume/close; it should not expose this test seam.
+
+## D-024 — Slice 2 verification and live smoke
+
+Date: 2026-12-15
+
+Decision: verify Slice 2 with `cargo fmt --check`, `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo build --workspace`, `cargo test
+--workspace` (47 passed/0 failed), and a live 23335 smoke for route/error
+paths. Stateful P01–P16 cases are covered by 19 integration tests; no oracle
+was touched and 23334 remains untouched.
+
+Rationale: the integration tests use the real router and captured shapes; the
+live smoke catches bind/auth/header/route behavior that `oneshot` tests can
+miss. The live smoke does not create sessions/players over REST (no such route).
+
+Status: accepted for Slice 2. Gates pass; no complete-compatibility claim.
+See `COMPATIBILITY_EXCEPTIONS.md` §20 and `TEST_MATRIX.md`.
+
+## D-025 — Slice 2 GitHub branch and push workflow
+
+Date: 2026-12-15
+
+Decision: follow the Slice 2 mandatory workflow: inspect the existing local
+repo/remotes/branches before configuring; if remote `master` is absent create
+a genuine empty initial commit and push it; create `feature/lavalink-rust-migration`
+from `origin/master`; commit Slice 2 work only on that branch; fetch before
+each push; never force-push, rewrite history, delete branches, commit secrets
+or `target/`, or modify `dev`. If `master` already exists, inspect it and stop
+for human review rather than overwriting it. Verify local/remote branch and SHA
+before reporting.
+
+Rationale: the Slice 2 authorization explicitly requires all Rust migration
+source changes to be maintained and pushed to
+`NICK-FURY-6023/NEXORA`; the integrator retains authority and the baseline
+must remain clean.
+
+Status: authorized by the Slice 2 instructions; execution is part of the
+Slice 2 delivery. No migration work is committed to `master`; no PR is created
+unless explicitly requested.
