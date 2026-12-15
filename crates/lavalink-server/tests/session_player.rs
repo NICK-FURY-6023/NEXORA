@@ -185,6 +185,24 @@ async fn session_patch_combined_body_is_source_partial() {
 }
 
 #[tokio::test]
+async fn session_resuming_false_while_paused_does_not_cancel_timer() {
+    let ctx = TestCtx::new();
+    let session = ctx.create("s-session-no-cancel", true, 1);
+    ctx.state.sessions.pause(&session, "test").expect("pause");
+
+    let (status, _, json) = ctx.patch_session(&session, r#"{"resuming":false}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["resuming"], false);
+    assert_eq!(json["timeout"], 1);
+
+    // Source-derived quirk: the flag is false but the Resumable state/timer
+    // remains, so the session still expires at the old deadline.
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    let reply = ctx.patch_session(&session, r#"{}"#).await;
+    assert_error(&reply, 404, "Session not found");
+}
+
+#[tokio::test]
 async fn session_resume_after_pause() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-resume", true, 30);
@@ -484,6 +502,9 @@ async fn player_malformed_json_and_unknown_fields() {
         .patch_player(&session, "1", r#"{"volume":1"#, None)
         .await;
     assert_error(&reply, 400, "Bad Request");
+    assert_eq!(reply.2["message"], "Bad Request");
+    let path = format!("/v4/sessions/{session}/players/1");
+    assert_eq!(reply.2["path"].as_str(), Some(path.as_str()));
 
     let reply = ctx
         .patch_player(&session, "1", r#"{"volume":33,"unknownField":true}"#, None)
@@ -600,6 +621,30 @@ async fn voice_failure_preserves_prior_volume_and_filters() {
     assert_eq!(reply.0, StatusCode::OK);
     assert_eq!(reply.2["volume"], 40, "volume must survive the 500");
     assert_eq!(reply.2["filters"]["volume"], 0.5);
+}
+
+#[tokio::test]
+async fn voice_failure_creates_player_before_500() {
+    let ctx = TestCtx::new();
+    let session = ctx.create("s-voice-create", true, 60);
+
+    let reply = ctx
+        .patch_player(
+            &session,
+            "555",
+            r#"{"volume":123,"voice":{"token":"token","endpoint":"endpoint","sessionId":"voice-session","channelId":"1"}}"#,
+            None,
+        )
+        .await;
+    assert_eq!(reply.0, StatusCode::INTERNAL_SERVER_ERROR);
+
+    // The player is created before the voice attempt; the failed voice applies
+    // no fields, so it remains with defaults.
+    let reply = ctx.get_player(&session, "555").await;
+    assert_eq!(reply.0, StatusCode::OK);
+    assert_eq!(reply.2["volume"], 100);
+    assert!(reply.2["track"].is_null());
+    assert_eq!(ctx.state.sessions.media_connection_count(&session), 1);
 }
 
 #[tokio::test]
