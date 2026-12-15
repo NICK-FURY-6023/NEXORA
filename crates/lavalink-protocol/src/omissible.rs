@@ -18,6 +18,10 @@ impl<T> Omissible<T> {
     pub fn is_present(&self) -> bool {
         matches!(self, Omissible::Present(_))
     }
+
+    pub fn is_absent(&self) -> bool {
+        !self.is_present()
+    }
 }
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Omissible<T> {

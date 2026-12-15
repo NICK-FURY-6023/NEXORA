@@ -170,34 +170,34 @@ fn is_disabled(disabled: &[String], name: &str) -> bool {
 fn validate_filters(filters: &Filters, disabled: &[String], path: &str) -> Result<(), ApiError> {
     let mut invalid: Vec<&str> = Vec::new();
 
-    if filters.volume.is_some() && is_disabled(disabled, "volume") {
+    if filters.volume.is_present() && is_disabled(disabled, "volume") {
         invalid.push("volume");
     }
-    if filters.equalizer.is_some() && is_disabled(disabled, "equalizer") {
+    if filters.equalizer.is_present() && is_disabled(disabled, "equalizer") {
         invalid.push("equalizer");
     }
-    if filters.karaoke.is_some() && is_disabled(disabled, "karaoke") {
+    if filters.karaoke.is_present() && is_disabled(disabled, "karaoke") {
         invalid.push("karaoke");
     }
-    if filters.timescale.is_some() && is_disabled(disabled, "timescale") {
+    if filters.timescale.is_present() && is_disabled(disabled, "timescale") {
         invalid.push("timescale");
     }
-    if filters.tremolo.is_some() && is_disabled(disabled, "tremolo") {
+    if filters.tremolo.is_present() && is_disabled(disabled, "tremolo") {
         invalid.push("tremolo");
     }
-    if filters.vibrato.is_some() && is_disabled(disabled, "vibrato") {
+    if filters.vibrato.is_present() && is_disabled(disabled, "vibrato") {
         invalid.push("vibrato");
     }
-    if filters.distortion.is_some() && is_disabled(disabled, "distortion") {
+    if filters.distortion.is_present() && is_disabled(disabled, "distortion") {
         invalid.push("distortion");
     }
-    if filters.rotation.is_some() && is_disabled(disabled, "rotation") {
+    if filters.rotation.is_present() && is_disabled(disabled, "rotation") {
         invalid.push("rotation");
     }
-    if filters.channel_mix.is_some() && is_disabled(disabled, "channelMix") {
+    if filters.channel_mix.is_present() && is_disabled(disabled, "channelMix") {
         invalid.push("channelMix");
     }
-    if filters.low_pass.is_some() && is_disabled(disabled, "lowPass") {
+    if filters.low_pass.is_present() && is_disabled(disabled, "lowPass") {
         invalid.push("lowPass");
     }
     if let Some(plugin_filters) = &filters.plugin_filters {
@@ -525,6 +525,13 @@ impl SessionStore {
             .map(|track| &track.identifier)
             .unwrap_or(&update.identifier);
 
+        // The reference resolves the session before validating the body; an
+        // unknown session returns 404 even when the payload is invalid.
+        let mut sessions = self.sessions();
+        let session = sessions
+            .get_mut(session_id)
+            .ok_or_else(|| ApiError::not_found("Session not found", path))?;
+
         if track_object.is_some()
             && (update.encoded_track.is_present() || update.identifier.is_present())
         {
@@ -539,6 +546,7 @@ impl SessionStore {
                 path,
             ));
         }
+
         if let Present(filters) = &update.filters {
             validate_filters(filters, &self.inner.disabled_filters, path)?;
         }
@@ -554,10 +562,6 @@ impl SessionStore {
             }
         }
 
-        let mut sessions = self.sessions();
-        let session = sessions
-            .get_mut(session_id)
-            .ok_or_else(|| ApiError::not_found("Session not found", path))?;
         let player = session
             .players
             .entry(guild_id)
@@ -578,51 +582,48 @@ impl SessionStore {
             session.media_connections.insert(guild_id);
         }
 
-        let track_replace = encoded.is_present() || identifier.is_present();
-        let skip_track = no_replace && track_replace && player.track.is_some();
-
         if let Present(volume) = &update.volume {
             player.volume = *volume;
         }
         if let Present(filters) = &update.filters {
-            player.filters = filters.clone();
+            player.filters = filters.clone().compact();
         }
 
-        if track_replace {
-            if skip_track {
+        let track_replace = encoded.is_present() || identifier.is_present();
+        let skip_track = no_replace && track_replace && player.track.is_some();
+
+        if skip_track {
+            let snapshot = player.clone();
+            session.media_connections.insert(guild_id);
+            return Ok(snapshot.to_player());
+        }
+
+        match encoded {
+            Present(Some(_)) => {
+                return Err(ApiError::not_implemented(
+                    "Encoded-track decoding is not implemented; codec parity is blocked",
+                    path,
+                ))
+            }
+            Present(None) => {
+                player.track = None;
+                player.paused = match &update.paused {
+                    Present(value) => *value,
+                    Omitted => false,
+                };
                 let snapshot = player.clone();
                 session.media_connections.insert(guild_id);
                 return Ok(snapshot.to_player());
             }
+            Omitted => {}
+        }
 
-            if let Present(encoded_value) = encoded {
-                match encoded_value {
-                    Some(_) => {
-                        return Err(ApiError::not_implemented(
-                            "Encoded-track decoding is not implemented; codec parity is blocked",
-                            path,
-                        ))
-                    }
-                    None => {
-                        player.track = None;
-                        player.paused = match &update.paused {
-                            Present(value) => *value,
-                            Omitted => false,
-                        };
-                        let snapshot = player.clone();
-                        session.media_connections.insert(guild_id);
-                        return Ok(snapshot.to_player());
-                    }
-                }
-            }
-
-            if let Present(identifier_value) = identifier {
-                let _ = identifier_value;
-                return Err(ApiError::not_implemented(
-                    "Encoded-track decoding is not implemented; codec parity is blocked",
-                    path,
-                ));
-            }
+        if let Present(identifier_value) = identifier {
+            let _ = identifier_value;
+            return Err(ApiError::not_implemented(
+                "Encoded-track decoding is not implemented; codec parity is blocked",
+                path,
+            ));
         }
 
         if let Present(paused) = &update.paused {
@@ -660,5 +661,85 @@ impl SessionStore {
         let removed = session.players.remove(&guild_id).is_some();
         session.media_connections.remove(&guild_id);
         Ok(removed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lavalink_protocol::player::TrackInfo;
+
+    fn test_track(identifier: &str) -> Track {
+        Track {
+            encoded: "encoded".to_owned(),
+            info: TrackInfo {
+                identifier: identifier.to_owned(),
+                is_seekable: true,
+                author: "author".to_owned(),
+                length: 1_000,
+                is_stream: false,
+                position: 0,
+                title: "title".to_owned(),
+                uri: None,
+                source_name: "source".to_owned(),
+                artwork_url: None,
+                isrc: None,
+            },
+            plugin_info: serde_json::Value::Null,
+            user_data: serde_json::Value::Null,
+        }
+    }
+
+    fn seeded_store() -> (SessionStore, String, u64) {
+        let store = SessionStore::new(
+            DEFAULT_FILTERS
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+        );
+        let id = "s-unit-track".to_owned();
+        assert!(store.create_with_id(&id, 1, Some("test".to_owned()), true, 60));
+        let guild = 42;
+        let mut sessions = store.sessions();
+        let session = sessions.get_mut(&id).expect("session");
+        let player = PlayerData {
+            guild_id: guild,
+            track: Some(test_track("old-track")),
+            ..Default::default()
+        };
+        session.players.insert(guild, player);
+        drop(sessions);
+        (store, id, guild)
+    }
+
+    #[test]
+    fn stats_counts_a_tracked_player_as_playing() {
+        let (store, id, guild) = seeded_store();
+        assert_eq!(store.stats(), (1, 1));
+
+        let players = store.get_players(&id, "test").expect("players");
+        assert_eq!(players.len(), 1);
+        assert_eq!(
+            players[0].track.as_ref().unwrap().info.identifier,
+            "old-track"
+        );
+        assert_eq!(players[0].guild_id, guild.to_string());
+    }
+
+    #[test]
+    fn no_replace_track_applies_volume_and_filters_but_keeps_track() {
+        let (store, id, guild) = seeded_store();
+        let update: PlayerUpdate = serde_json::from_str(
+            r#"{"volume":200,"filters":{"volume":0.5},"track":{"encoded":"new-track"}}"#,
+        )
+        .expect("update");
+
+        let player = store
+            .patch_player(&id, guild, &update, true, "test")
+            .expect("noReplace should keep the old track");
+
+        assert_eq!(player.volume, 200);
+        assert!(player.filters.volume.is_present());
+        assert_eq!(player.track.unwrap().info.identifier, "old-track");
     }
 }

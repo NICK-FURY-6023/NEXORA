@@ -462,7 +462,7 @@ async fn player_track_block_and_no_replace_without_track() {
 }
 
 #[tokio::test]
-async fn player_track_stop_501_and_atomicity() {
+async fn player_track_stop_and_501_volume_order() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-player-track-atomic", true, 60);
 
@@ -482,7 +482,7 @@ async fn player_track_stop_501_and_atomicity() {
         .patch_player(
             &session,
             "777",
-            r#"{"volume":40,"track":{"encoded":"not-base64"}}"#,
+            r#"{"volume":40,"filters":{"volume":0.5},"track":{"encoded":"aGVsbG8="}}"#,
             None,
         )
         .await;
@@ -490,7 +490,14 @@ async fn player_track_stop_501_and_atomicity() {
 
     let reply = ctx.get_player(&session, "777").await;
     assert_eq!(reply.0, StatusCode::OK);
-    assert_eq!(reply.2["volume"], 40, "501 must not apply volume");
+    assert_eq!(
+        reply.2["volume"], 40,
+        "volume is applied before the 501, matching the reference order"
+    );
+    assert_eq!(
+        reply.2["filters"]["volume"], 0.5,
+        "filters are applied before the 501"
+    );
 }
 
 #[tokio::test]
@@ -760,4 +767,140 @@ async fn session_patch_timeout_restarts_expiry() {
     tokio::time::sleep(Duration::from_millis(1300)).await;
     let reply = ctx.patch_session(&session, r#"{}"#).await;
     assert_error(&reply, 404, "Session not found");
+}
+
+#[tokio::test]
+async fn filter_partial_nested_defaults_are_applied() {
+    let ctx = TestCtx::new();
+    let session = ctx.create("s-filter-defaults", true, 60);
+
+    let reply = ctx
+        .patch_player(
+            &session,
+            "1",
+            r#"{"filters":{"tremolo":{},"vibrato":{},"channelMix":{},"lowPass":{},"karaoke":{},"timescale":{},"distortion":{},"rotation":{},"equalizer":[{"band":0}]}}"#,
+            None,
+        )
+        .await;
+    assert_eq!(reply.0, StatusCode::OK);
+
+    let filters = &reply.2["filters"];
+    assert_eq!(filters["tremolo"]["frequency"], 2.0);
+    assert_eq!(filters["tremolo"]["depth"], 0.5);
+    assert_eq!(filters["vibrato"]["frequency"], 2.0);
+    assert_eq!(filters["vibrato"]["depth"], 0.5);
+    assert_eq!(filters["channelMix"]["leftToLeft"], 1.0);
+    assert_eq!(filters["channelMix"]["leftToRight"], 0.0);
+    assert_eq!(filters["channelMix"]["rightToLeft"], 0.0);
+    assert_eq!(filters["channelMix"]["rightToRight"], 1.0);
+    assert_eq!(filters["lowPass"]["smoothing"], 20.0);
+    assert_eq!(filters["karaoke"]["level"], 1.0);
+    assert_eq!(filters["karaoke"]["monoLevel"], 1.0);
+    assert_eq!(filters["karaoke"]["filterBand"], 220.0);
+    assert_eq!(filters["karaoke"]["filterWidth"], 100.0);
+    assert_eq!(filters["timescale"]["speed"], 1.0);
+    assert_eq!(filters["timescale"]["pitch"], 1.0);
+    assert_eq!(filters["timescale"]["rate"], 1.0);
+    assert_eq!(filters["distortion"]["sinScale"], 1.0);
+    assert_eq!(filters["distortion"]["cosScale"], 1.0);
+    assert_eq!(filters["distortion"]["tanScale"], 1.0);
+    assert_eq!(filters["distortion"]["offset"], 0.0);
+    assert_eq!(filters["distortion"]["scale"], 1.0);
+    assert_eq!(filters["rotation"]["rotationHz"], 0.0);
+    assert_eq!(filters["equalizer"][0]["gain"], 1.0);
+}
+
+#[tokio::test]
+async fn filter_explicit_null_nonnullable_returns_400() {
+    let ctx = TestCtx::new();
+    let session = ctx.create("s-filter-null", true, 60);
+    ctx.patch_player(&session, "1", r#"{"volume":10}"#, None)
+        .await;
+
+    for body in [
+        r#"{"filters":{"volume":null}}"#,
+        r#"{"filters":{"equalizer":null}}"#,
+    ] {
+        let reply = ctx.patch_player(&session, "1", body, None).await;
+        assert_eq!(reply.0, StatusCode::BAD_REQUEST, "body: {body}");
+        assert_eq!(reply.2["status"], 400);
+    }
+
+    let (_, _, json) = ctx.get_player(&session, "1").await;
+    assert_eq!(
+        json["volume"], 10,
+        "failed filter validation must not mutate"
+    );
+}
+
+#[tokio::test]
+async fn unknown_session_invalid_body_returns_404() {
+    let ctx = TestCtx::new();
+
+    for body in [
+        r#"{"endTime":0}"#,
+        r#"{"voice":{"token":"","endpoint":"e","sessionId":"s","channelId":"1"}}"#,
+    ] {
+        let reply = ctx.patch_player("missing-session", "1", body, None).await;
+        assert_eq!(reply.0, StatusCode::NOT_FOUND, "body: {body}");
+        assert_eq!(reply.2["status"], 404);
+    }
+
+    // A parseable but disabled filter is semantic validation after the
+    // session lookup, so an unknown session still returns 404.
+    let ctx_disabled = TestCtx::with_filters(vec!["equalizer".to_owned()]);
+    let reply = ctx_disabled
+        .patch_player("missing-session", "1", r#"{"filters":{"volume":10}}"#, None)
+        .await;
+    assert_eq!(reply.0, StatusCode::NOT_FOUND);
+    assert_eq!(reply.2["status"], 404);
+}
+
+#[tokio::test]
+async fn filter_explicit_null_plugin_filters_is_accepted() {
+    let ctx = TestCtx::new();
+    let session = ctx.create("s-plugin-null", true, 60);
+
+    let reply = ctx
+        .patch_player(
+            &session,
+            "1",
+            r#"{"filters":{"volume":0.7,"pluginFilters":null}}"#,
+            None,
+        )
+        .await;
+    assert_eq!(reply.0, StatusCode::OK);
+
+    let (_, _, json) = ctx.get_player(&session, "1").await;
+    assert_eq!(json["filters"]["volume"], 0.7);
+    assert!(
+        json["filters"].get("pluginFilters").is_none(),
+        "an omitted plugin filter should not be serialized: {}",
+        json["filters"]
+    );
+}
+
+#[tokio::test]
+async fn filter_explicit_null_clears_nested_filter() {
+    let ctx = TestCtx::new();
+    let session = ctx.create("s-filter-null-clear", true, 60);
+
+    ctx.patch_player(
+        &session,
+        "1",
+        r#"{"filters":{"tremolo":{"frequency":3.0}}}"#,
+        None,
+    )
+    .await;
+    let reply = ctx
+        .patch_player(&session, "1", r#"{"filters":{"tremolo":null}}"#, None)
+        .await;
+    assert_eq!(reply.0, StatusCode::OK);
+
+    let (_, _, json) = ctx.get_player(&session, "1").await;
+    assert!(
+        json["filters"].get("tremolo").is_none(),
+        "cleared filter must be omitted, not null: {}",
+        json["filters"]
+    );
 }
