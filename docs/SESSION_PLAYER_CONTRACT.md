@@ -102,7 +102,7 @@ Routes:
 |---|---|---|
 | `GET /v4/sessions/{id}/players` | 200 JSON array of players (`[]` when empty; P01) | unknown session 404 `Session not found` |
 | `GET /v4/sessions/{id}/players/{guild}` | 200 player object | unknown session 404; unknown player 404 `Player not found` (P02, P15) |
-| `PATCH /v4/sessions/{id}/players/{guild}` | 200 player object; creates the player if absent (P03) | unknown session 404; malformed JSON 400 `Bad Request`; validation errors below |
+| `PATCH /v4/sessions/{id}/players/{guild}` | 200 player object; creates the player if absent (P03); `?noReplace=true` is a query parameter | unknown session 404; malformed JSON 400 `Bad Request`; validation errors below |
 | `DELETE /v4/sessions/{id}/players/{guild}` | 204 empty (P14); session must exist, otherwise 404 `Session not found` | unknown player in existing session still 204 (source removes absent key) |
 
 The Java `@ResponseStatus(NO_CONTENT)` on PATCH is contradicted by runtime:
@@ -110,7 +110,7 @@ PATCH returns 200 with a player object. Preserve 200.
 
 ### 3.1 Player JSON shape
 
-P03/P04/P05/P06/P11:
+P03/P04 (P05/P06/P11 use volume 80 and `filters: {"volume":0.5}`):
 
 ```json
 {
@@ -139,7 +139,7 @@ P03/P04/P05/P06/P11:
 Binding and validation order:
 
 0. Request binding happens before the handler/session lookup: malformed JSON or
-   wrong types -> 400 `Bad Request`; a non-numeric guild ID -> 400
+   wrong types -> 400 `Bad Request`; a non-numeric or negative guild ID -> 400
    `Invalid guild id: {value}` (implementation choice; no oracle capture). A
    missing session then returns 404 `Session not found`.
 1. `track` plus top-level `encodedTrack`/`identifier` -> 400
@@ -192,11 +192,12 @@ Field rules:
      oracle-captured for the player path. No valid encoded track is fabricated.
   5. The 501 is atomic for volume/filters: it returns before applying them, so
      a failed replacement leaves prior volume/filters unchanged (tested).
-- `noReplace=true` with an existing track: skip the replacement after applying
-  voice/volume/filters, preserving the current track/paused/position/endTime
-  semantics described in the source. This path is present but is NOT tested with
-  a real track because no safe valid fixture exists; full-track noReplace is
-  BLOCKED/DEFERRED.
+- `noReplace=true` (query parameter, not a body field) with an existing track:
+  skip the replacement after applying voice/volume/filters and preserve the
+  current track/paused/position/endTime semantics described in the source; the
+  source skips paused/position/endTime on a noReplace+track replacement. This
+  path is present but is NOT tested with a real track because no safe valid
+  fixture exists; full-track noReplace is BLOCKED/DEFERRED.
 - `noReplace=true` with no existing track: apply the non-track fields
   (`REST-16_noreplace_no_track`, 23333 artifact; provisional/source-derived,
   not a clean 23334 P16 capture). `{"volume":300}` -> 200, volume 300,
@@ -245,9 +246,10 @@ Voice:
 
 - `GET /v4/stats` returns the six-field shape: `frameStats` (null), `players`,
   `playingPlayers`, `uptime` (ms), `memory` (`free`, `used`, `allocated`,
-  `reservable`) and `cpu` (`cores`, `systemLoad`, `lavalinkLoad`). P13 asserts
-  players 1 / playingPlayers 0; volatile memory/CPU/uptime are shape-checked or
-  excluded. `frameStats` remains explicitly null.
+  (`reservable`) and `cpu` (`cores`, `systemLoad`, `lavalinkLoad`). `playingPlayers`
+    counts players with a track that are not paused. P13 asserts
+    players 1 / playingPlayers 0; volatile memory/CPU/uptime are shape-checked or
+    excluded. `frameStats` remains explicitly null.
 - Deleting a player removes it and its media placeholder; deleting a session or
   shutting down removes all players.
 - Session expiry removes the session and its players; the reaper is generation
@@ -269,10 +271,10 @@ Voice:
 - No voice/UDP/Opus, so voice success, real gateway state, `connected=true`,
   ping values and actual audio are UNRESOLVED.
 - No codec, so valid track play/replace and full-track noReplace are BLOCKED.
-- Invalid non-numeric guild IDs are not covered by a G1 capture. Slice 2 returns
-  a 400 `Bad Request` envelope with `Invalid guild id: {value}` and uses `u64`,
-  so negative/non-numeric IDs are rejected; this is an implementation choice
-  marked UNRESOLVED rather than an oracle claim. `get_players` orders players by
+- Invalid non-numeric or negative guild IDs are not covered by a G1 capture.
+  Slice 2 returns a 400 `Bad Request` envelope with `Invalid guild id: {value}`
+  and uses `u64`, so negative/non-numeric IDs are rejected; this is an
+  implementation choice marked UNRESOLVED rather than an oracle claim. `get_players` orders players by
   numeric guild ID in the implementation; the reference array order is
   unspecified, so tests should not depend on order.
 - Body/guild binding precedes session lookup: malformed JSON/wrong types or a
@@ -294,17 +296,19 @@ Voice:
   voice ordering/atomicity, combined-session partial mutation, concurrency,
   timeout expiry/resume cleanup, shutdown and stats counts.
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo build --workspace`, `cargo test --workspace` all pass: 22/22
-  `session_player`, 50/50 workspace.
+  `cargo build --workspace`, `cargo test --workspace` all pass: 24/24
+  `session_player`, 52/52 workspace.
 - No complete-compatibility claim; unresolved items remain documented.
 
 ## 7. Slice 2 evidence and notes
 
-- `tests/session_player.rs` has 22 tests. The full workspace is 50 tests:
-  10 `api_parity`, 18 `rest_compat` (Phase A) and 22 `session_player`.
+- `tests/session_player.rs` has 24 tests. The full workspace is 52 tests:
+  10 `api_parity`, 18 `rest_compat` (Phase A) and 24 `session_player`.
 - New regression tests: `voice_failure_preserves_prior_volume_and_filters`,
-  `player_track_stop_501_and_atomicity`, and
-  `session_patch_combined_body_is_source_partial`.
+  `player_track_stop_501_and_atomicity`,
+  `session_patch_combined_body_is_source_partial`,
+  `session_resuming_false_while_paused_does_not_cancel_timer`, and
+  `voice_failure_creates_player_before_500`.
 - `media_connection_side_effect_on_patch_and_get` verifies the internal media
   placeholder count is 1 after PATCH/GET, 0 after failed voice PATCH, and 1
   again after GET (P11 recovery shape). `MEDIA_CONNECTION_DESIGN.md` records
@@ -323,4 +327,4 @@ Voice:
 - Live smoke on 127.0.0.1:23335 with a synthetic password verified
   `/version`, `/v4/stats`, `/v4/info`, missing-session/player 404s, invalid
   guild 400, route-planner 500 and unknown-route 404. The stateful P01–P15
-  cases are covered by the 22 integration tests.
+  cases are covered by the 24 integration tests.

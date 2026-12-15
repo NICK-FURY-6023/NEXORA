@@ -306,7 +306,8 @@ current Rust code implements it, defers it, or only tests its validation path.
   / 0 failed), and live replay of 22/22 captured read-only cases on isolated
   23335. The 23335 server was stopped; 23334 was untouched; no G1 evidence was
   modified.
-- Deferred/UNRESOLVED/BLOCKED remain: sessions/players (P01–P16, REST-09..18),
+- Deferred/UNRESOLVED/BLOCKED remain: sessions/players (P01–P15, P17–P20,
+  REST-16 provisional; REST-09..18 overlap),
   WebSocket (W01–W09, WS-01..12), valid encoded-track decode/codec parity
   (CODEC-05 BLOCKED), valid route planner free/address (UNRESOLVED), P04 media
   side effect, W04 101/1011, real-track noReplace, concurrency/soak.
@@ -321,22 +322,56 @@ current Rust code implements it, defers it, or only tests its validation path.
   track/noReplace validation, media placeholders, session association and
   cleanup. No public session-create route (WebSocket out of scope); tests use
   the internal create seam.
-- `tests/session_player.rs`: 19 tests, all passing. They cover P01–P20,
-  concurrency, invalid guild IDs, media placeholders/failed voice, stats and
-  expiry/shutdown. Full workspace: 47 tests (10 api_parity, 18 rest_compat,
-  19 session_player).
+- `tests/session_player.rs`: 24 tests, all passing. They cover P01–P15 and
+  P17–P20 plus the REST-16 provisional case,
+  concurrency, invalid guild IDs, media placeholders/failed voice, stats,
+  expiry/shutdown, combined-session partial mutation, the
+  `resuming:false`-while-paused timer quirk, and the player-created-before-
+  failed-voice case. Full workspace: 52 tests (10 api_parity, 18 rest_compat,
+  24 session_player).
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo build --workspace` pass. Live 23335 smoke passed `/version`,
   `/v4/stats`, `/v4/info`, 404/400/500 route cases with a synthetic password.
+- 400 envelope: target is the 23334 five-key envelope with `message`
+  (`timestamp,status,error,message,path`); the 23333 four-key no-message
+  difference is recorded as provenance-affected/different-build and remains
+  an exception, not a reconciled claim. Tests assert the 23334 shape.
+- Track PATCH: valid base64 -> 501; invalid base64 -> 501 in the player PATCH
+  (while `/v4/decodetrack` invalid base64 is captured 500); `encoded:null`
+  stop -> 200; 501 is atomic for volume/filters (tested). Full-track
+  noReplace remains BLOCKED/DEFERRED; the 23333 REST-16 noTrack noReplace
+  artifact is provisional/source-derived, not a clean 23334 P16 capture, and
+  does not exercise the skip.
+- Session PATCH: source order assigns `resuming` before validating `timeout`,
+  so `{"resuming":true,"timeout":0}` is 400 but can leave `resuming=true`
+  (tested); `resuming:false` while Resumable leaves the timer armed and the
+  old deadline still expires (tested). PATCH timeout while Resumable re-arms
+  (tested).
 - Media: explicit per-session/per-guild placeholder set, not a voice connection;
-  PATCH/GET create it, failed voice/DELETE/expiry/shutdown removes it. Real
-  voice/gateway state, `connected=true`, ping and audio remain UNRESOLVED.
+  PATCH/GET create it, failed voice/DELETE/expiry/shutdown removes it. A failed
+  voice PATCH leaves prior non-voice state intact and can leave a newly created
+  player with defaults if the player did not exist. Real voice/gateway state,
+  `connected=true`, ping and audio remain UNRESOLVED.
 - Default volume 100 is INFERRED (Lavaplayer AudioPlayer default), not
   oracle-observed. `endTime` with a track is not modeled because track
   replacement is BLOCKED; validation still returns 400 for <= 0.
 - Remaining blockers: WebSocket handshake/resume replay, real voice/UDP/Opus/
   DSP/DAVE, codec decode and full-track noReplace, valid route planner
   address, and real-track playback. No complete-compatibility claim.
+
+## 21. Reachable voice returns 500 (explicit abstraction)
+
+- Observation: P10 uses an unreachable voice endpoint and returns 500
+  `Failed to connect to voice server`. Slice 2 has no UDP/Opus/voice transport,
+  so a reachable endpoint would also return 500 in the abstraction. This is
+  not evidence that the reference would return 500 for a reachable endpoint;
+  reachable-voice behavior is UNRESOLVED.
+- Classification: UNRESOLVED/deliberate abstraction, not a captured
+  compatibility claim.
+- Decision: keep 500 for every voice PATCH in Slice 2 and record it here; do
+  not synthesize `connected=true`/ping/audio. A future voice slice must add
+  the transport and update this entry with real evidence.
+- Cross-reference: `MEDIA_CONNECTION_DESIGN.md` §3/§5; P10/P11.
 
 ## Summary of decisions
 
@@ -352,5 +387,5 @@ current Rust code implements it, defers it, or only tests its validation path.
   matrix completeness.
 - First slice: 28 Rust tests and 22/22 live captured cases pass; no complete
   compatibility claim.
-- Slice 2: 19 `session_player` tests and live 23335 smoke pass; full workspace
-  47 tests; no complete compatibility claim.
+- Slice 2: 24 `session_player` tests and live 23335 smoke pass; full workspace
+  52 tests; no complete compatibility claim.

@@ -73,14 +73,20 @@ and `ping` remains -1 in the response.
 Voice PATCH flow:
 
 1. Validate token/endpoint/sessionId/channelId are non-blank.
-2. Remove any existing placeholder/connection for the guild (matching the
-   reference destroy-before-reconnect path).
+2. Remove any existing placeholder/connection for the guild before attempting
+   the connection. In the current Slice 2 placeholder model this is always a
+   remove/re-add; the reference reconnects only when the existing connection is
+   null/not open/has no voiceServerInfo or the voice info differs. Future real
+   transport must implement that conditional reconnect instead of always
+   destroying; always-destroy would differ if the same voice info is re-sent.
 3. Call `MediaConnection::connect(voice)`.
 4. On `VoiceNotImplemented`, return 500 `Failed to connect to voice server`
-   without applying voice or other track-replacement fields. Volume/filters are
-   validated after the voice operation, so a voice-only failing request leaves
-   prior volume/filters untouched and does not rewind anything. P10/P11
-   observable behavior is preserved for voice-only requests.
+   without applying paused/volume/position/endTime/filters. The voice attempt
+   precedes those fields (source PlayerRestHandler.kt:116-190), so a mixed
+   `{"volume":300,"voice":{...}}` leaves the prior volume/filters intact (tested);
+   this is not a "fields preceding the failure" order. P10/P11 voice-only
+   requests also preserve prior volume/filters; a player created before the
+   failed voice PATCH remains with defaults (tested).
 5. On success (future slice), store the voice server info and mark the
    connection; this slice never reaches that branch.
 
@@ -126,6 +132,14 @@ Voice PATCH flow:
   empty-voice/prior-volume recovery shape.
 - `tests/session_player.rs::media_connection_side_effect_on_patch_and_get` and
   `tests/session_player.rs::player_create_get_delete_and_list` cover the
-  internal count and stable GET body. The public API has no media endpoint.
+  internal count and stable GET body. `voice_failure_preserves_prior_volume_
+  and_filters`, `voice_failure_creates_player_before_500`, and
+  `player_track_stop_501_and_atomicity` cover the voice ordering/atomicity and
+  player-created-before-500 cases. The public API has no media endpoint.
+- Current data model: `SessionEntry.media_connections` is the placeholder set;
+  `PlayerData.voice` is the media voice info slot, and serialization creates the
+  placeholder. The design does not claim where a future real voice server info
+  lives; when implemented, store it with the session/player and conditionally
+  reconnect as described above rather than always destroying/recreating.
 - The placeholder is internal-only; it is not evidence of a live gateway and is
   not included in any REST response.

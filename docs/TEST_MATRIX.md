@@ -3,7 +3,7 @@
 Scope: the Rust read-only slice and the Slice 2 in-memory sessions/players
 REST slice in `F:\Lavalink-Rust`.
 Evidence: 23334 normalized captures `20261215T073027Z` unless noted;
-23334 `20261215T073017Z` P01–P16, `20261215T073412Z` resume flow;
+23334 `20261215T073017Z` P01–P15 + P17–P20 (P16 is 23333-only/provisional), `20261215T073412Z` resume flow;
 23333 `run-8` for CODEC/error-path context.
 Statuses: `PASS` = implemented and verified by a Rust test and/or live
 differential; `DEFERRED` = not implemented; `UNRESOLVED` = insufficient
@@ -48,7 +48,7 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 | R29 | `GET /version` empty auth | 403 empty | `wrong_and_bearer_auth_are_403_empty`; live R29 | PASS |
 | R30 | `HEAD /v4/info` | 200 empty, JSON content type | `head_info_has_empty_body`; `head_info_is_200_empty_json`; live R30 | PASS |
 
-## Sessions/players (23334 P01–P16; 23333 REST-09..18)
+## Sessions/players (23334 P01–P15 + P17–P20; 23333 REST-09..18; REST-16 provisional)
 
 | ID | Endpoint/event | Reference observation | Rust test / live differential | Status |
 |---|---|---|---|---|
@@ -71,7 +71,7 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 | P18 | concurrent player updates | last successful write wins; values in range | `concurrent_player_updates` | PASS |
 | P19 | shutdown clears players | 0 players after shutdown | `session_shutdown_clears_players` | PASS |
 | P20 | session expiry destroys players | 404 after expiry; stats 0 | `session_expiry_after_resumable_pause` | PASS |
-| REST-09..18 | 23333 player/session routes | overlapping R12–R16/P01–P16 | Covered by the same P01–P16 integration tests | PASS/PARTIAL — see contract for exact route coverage; some 23333 cases are not separately captured. |
+| REST-09..18 | 23333 player/session routes | overlapping R12–R16/P01–P15 + P17–P20; REST-16 provisional | Covered by the same integration tests | PASS/PARTIAL — see contract for exact route coverage; some 23333 cases are not separately captured. |
 
 ## WebSocket (23334 W01–W09; 23333 WS-01..12)
 
@@ -93,7 +93,7 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 ## Coverage summary
 
 - Implemented/verified read-only HTTP cases: 22/22 live differential cases, plus 28 Rust integration tests (10 `api_parity`, 18 `rest_compat`).
-- Slice 2 sessions/players: 22 `session_player` integration tests, plus a live 23335 smoke for route/error paths. The 22 tests cover P01–P16, P17–P20, media placeholders, concurrency, shutdown/expiry and stats; noTrack noReplace is covered as a negative control, full-track noReplace is BLOCKED.
+- Slice 2 sessions/players: 24 `session_player` integration tests, plus a live 23335 smoke for route/error paths. The 24 tests cover P01–P15, P17–P20, media placeholders, concurrency, shutdown/expiry and stats; REST-16 is a provisional negative control, full-track noReplace is BLOCKED.
 - Deferred: WebSocket, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
-- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (50 tests).
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (52 tests).
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.

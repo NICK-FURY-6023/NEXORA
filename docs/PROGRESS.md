@@ -2,7 +2,7 @@
 
 ## Phase A — first read-only REST slice
 
-Status: build green; see the Slice 2 section for current test counts (50
+Status: build green; see the Slice 2 section for current test counts (52
 workspace tests). Not a complete-compatibility
 claim. Scope is the 23334 R01–R30 read-only contract plus the 23333 compatible
 cases where they agree.
@@ -91,8 +91,8 @@ GET/PATCH implementation.
 ## Slice 2 — in-memory sessions and player REST
 
 Status: implemented and verified on `feature/lavalink-rust-migration`; not a
-complete-compatibility claim. 22 `session_player` integration tests pass, plus
-the full workspace 50 tests (10 `api_parity`, 18 `rest_compat`, 22
+complete-compatibility claim. 24 `session_player` integration tests pass, plus
+the full workspace 52 tests (10 `api_parity`, 18 `rest_compat`, 24
 `session_player`). `cargo fmt --check`, `cargo clippy --workspace --all-targets
 -- -D warnings`, `cargo build --workspace` and `cargo test --workspace` pass.
 Live 23335 smoke passed `/version`, `/v4/stats`, `/v4/info`, 404/400/500 route
@@ -109,7 +109,7 @@ cases with a synthetic password.
   rearm, non-resumable pause, shutdown, stats counts, validation.
 - `crates/lavalink-server/src/{handlers,main,lib}.rs`: session/player routes,
   stats from the store, `Allow` mapping, graceful shutdown.
-- `crates/lavalink-server/tests/session_player.rs`: 22 integration tests.
+- `crates/lavalink-server/tests/session_player.rs`: 24 integration tests.
 - `docs/SESSION_PLAYER_CONTRACT.md`, `docs/MEDIA_CONNECTION_DESIGN.md`,
   `docs/TEST_MATRIX.md`, `docs/COMPATIBILITY_EXCEPTIONS.md`,
   `docs/IMPLEMENTATION_PLAN.md`, `docs/DECISION_LOG.md`.
@@ -135,10 +135,10 @@ cases with a synthetic password.
 
 ### Verified gates
 
-- 22/22 `session_player`; 50/50 workspace; fmt/clippy/build clean.
-- Live 23335 smoke for route/error paths; stateful P01–P16 covered by the 22
-  integration tests. Full-track noReplace, real voice, WebSocket and codec
-  remain blocked/unresolved.
+- 24/24 `session_player`; 52/52 workspace; fmt/clippy/build clean.
+- Live 23335 smoke for route/error paths; stateful P01–P15, P17–P20 and the
+  REST-16 provisional case covered by the 24 integration tests. Full-track
+  noReplace, real voice, WebSocket and codec remain blocked/unresolved.
 - No complete-compatibility claim; see `COMPATIBILITY_EXCEPTIONS.md` §20.
 
 ### Next slice

@@ -306,7 +306,7 @@ Rationale: the source-verified media side effect must be modeled explicitly;
 in-memory storage matches the documented in-memory scope and avoids pretending
 to be a WebSocket/codec/voice implementation.
 
-Status: implemented. `tests/session_player.rs` 19/19; full workspace 47/47.
+Status: implemented. `tests/session_player.rs` 24/24; full workspace 52/52.
 See `MEDIA_CONNECTION_DESIGN.md` and `COMPATIBILITY_EXCEPTIONS.md` §9/§20.
 Unresolved: real voice/gateway, WebSocket handshake/resume replay, real-track
 noReplace, codec decode.
@@ -333,8 +333,11 @@ Date: 2026-12-15
 Decision: model the media side effect as a per-session/per-guild
 `HashSet<u64>` placeholder. It is created on player serialization, removed on
 failed voice/DELETE/expiry/shutdown, and is not serialized. `MediaConnection::connect`
-returns `VoiceNotImplemented`; voice PATCH is 500 with no voice state. There is
-no UDP/Opus/DSP/DAVE/Java/Koe implementation.
+returns `VoiceNotImplemented`; voice PATCH is 500 with no voice state. A
+failed voice PATCH removes the guild placeholder and leaves prior non-voice
+state intact; if the player did not exist, the player is created before the
+voice attempt and remains with defaults (reference-accurate). There is no
+UDP/Opus/DSP/DAVE/Java/Koe implementation.
 
 Rationale: preserve the observable empty-voice/stable-body/500 shape while
 avoiding a fake successful voice connection. External gateway state remains
@@ -365,8 +368,9 @@ Date: 2026-12-15
 
 Decision: verify Slice 2 with `cargo fmt --check`, `cargo clippy --workspace
 --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test
---workspace` (47 passed/0 failed), and a live 23335 smoke for route/error
-paths. Stateful P01–P16 cases are covered by 19 integration tests; no oracle
+--workspace` (52 passed/0 failed), and a live 23335 smoke for route/error
+paths. Stateful P01–P15, P17–P20 and the REST-16 provisional case are covered
+by 24 integration tests; no oracle
 was touched and 23334 remains untouched.
 
 Rationale: the integration tests use the real router and captured shapes; the
