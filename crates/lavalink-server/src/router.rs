@@ -6,11 +6,12 @@ use axum::{
     Router,
 };
 
-use crate::{auth, handlers, headers, state::AppState};
+use crate::{auth, handlers, headers, state::AppState, ws};
 
 pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
     Router::new()
         .route("/version", get(handlers::version))
+        .route("/v4/websocket", get(ws::websocket_handler))
         .route("/v4/info", get(handlers::info).head(handlers::info_head))
         .route("/v4/stats", get(handlers::stats))
         .route(

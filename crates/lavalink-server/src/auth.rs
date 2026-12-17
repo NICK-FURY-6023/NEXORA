@@ -34,7 +34,7 @@ fn forbidden() -> Response {
 /// password. Missing -> 401 empty; present but different/empty -> 403 empty.
 pub async fn auth(State(state): State<Arc<AppState>>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    if path == "/error" {
+    if path == "/error" || path == "/v4/websocket" {
         return next.run(request).await;
     }
 
