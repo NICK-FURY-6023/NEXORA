@@ -69,16 +69,21 @@ approval before implementation. Contract: `WEBSOCKET_CONTRACT.md`; model:
 - 60-second periodic stats cadence (long-running; immediate stats only).
 - Resume replay queue content (no track events exist; Slice 3 queues none).
 - Binary, fragmented, oversized, and invalid-UTF-8 frames — reference behavior
-  UNRESOLVED; Rust transport policy is a proposed hardening decision requiring
-  human approval (F-07/F-10). No test asserts "ignored" or a close code.
+  UNRESOLVED. Approved hardening: binary frame -> close 1003 (asserted by
+  `hardening_binary_frame_closes_1003`); oversized limits enforced by axum
+  max_message_size/max_frame_size. Fragmented/invalid-UTF-8 remain unasserted.
 - 1011 close reason text (UNRESOLVED).
 - Reference `session-resumed` value in a simultaneous-resume race
   (NEEDS EVIDENCE; Rust asserts its own atomic-claim contract).
 - Exact reference resource limits (NEEDS EVIDENCE); load/resource tests for
   the proposed bounds are a separate approved task.
 - Track events, real `connected`/`ping`, voice, codec.
-- Live differential against the 23334 oracle (forbidden in the preparation
-  phase; a later approval may add a replay on 23335 only).
+- Live differential (2026-12-17): run against an isolated oracle instance on
+  127.0.0.1:23336 started in a temp directory (existing 23334 untouched) and
+  the Rust server on 23335; 27/27 handshake/lifecycle cases matched. Binary,
+  fragmented, oversized frames and slow-client behavior were not diffed.
+- Server sends periodic Ping frames (default 30 s); client Ping/Pong frames
+  are ignored without closing.
 
 ## Gates for the slice
 

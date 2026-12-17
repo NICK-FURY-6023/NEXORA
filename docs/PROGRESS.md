@@ -262,3 +262,41 @@ Original 2026-12-15 deliverables are superseded by the revised list above.
 
 Return the Slice 3 implementation plan and wait for explicit approval. No code,
 no dependency change, no oracle run, no commit.
+
+
+### Slice 3 implementation (2026-12-17)
+
+- Implemented Milestones A-D on `feature/lavalink-rust-migration`: `axum/ws`
+  enabled; `tokio-tungstenite =0.26.2` and companion `futures-util =0.3.34`
+  added as dev-dependencies only; `WsConfig` with approved defaults and
+  `LAVALINK_WS_*` overrides; atomic reserve/commit/rollback/lapse session
+  claims, owner-guarded idempotent detach, expiry cancellation, metadata-only
+  PATCH, live-only stats, 16-char `[a-z0-9]` session ids; `/v4/websocket`
+  pre-upgrade auth/User-Id/rate-limit/connection-cap, `Session-Resumed` header
+  fixed before 101 with RAII rollback if upgrade never runs, single socket
+  writer with bounded message+byte queue, slow-client send deadline, ping
+  heartbeat, idle timeout disabled, binary frame close 1003, non-numeric
+  User-Id close 1011, shutdown 1001.
+- Decisions taken inside approved bounds: connection cap 503 empty body;
+  writer-queue overflow closes 1008; replay queue limits configured but no
+  producer exists in Slice 3; failed post-101 claim commit closes 1011 with no
+  `ready` so the header and ready frame cannot diverge; idle timeout setting is
+  retained (0 = disabled) but inactive.
+- Tests: 92 passed, 0 failed (`ws` unit 4, `websocket_store` 8,
+  `websocket_slice3` 23, `session_player` 29, `rest_compat` 18, `api_parity`
+  10; doc-tests 0). `cargo fmt --check`, clippy `-D warnings`, build pass.
+- Live differential vs isolated oracle (fresh instance on 127.0.0.1:23336 in a
+  temp directory; existing 23334 untouched; Rust on 23335; script
+  `diff_ws.py` in temp): 27/27 cases matched — auth 401, User-Id 400, non-numeric
+  101->close 1011, new-session 101/header false/ready then stats, PATCH
+  resuming, resume header true/ready resumed true/same id, unknown Session-Id
+  ignored, unknown-session PATCH 404. Both temp servers were stopped.
+- Independent read-only review (subagent, not Hermes; Hermes agent unavailable
+  in this harness) found header/ready divergence risk, vacuous WT-19
+  assertion, WT-23 race, unused production rollback. Fixed in `28947c0`:
+  rollback guard, claim-failure close 1011, tighter WT-19/WT-23 tests.
+- Residual/known: slow-client deadline and writer-queue overflow to close are
+  unit-tested at the queue level but not driven end-to-end; replay queue has no
+  producer; `idle_timeout_secs` inactive; auth-failure map not pruned (bounded
+  per-IP window entries); reserve does not bump generation; `create` retry loop
+  is effectively unbounded; ping frames (30 s) are an intentional addition.

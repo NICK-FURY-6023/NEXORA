@@ -127,7 +127,7 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
 
 - Implemented/verified read-only HTTP cases: 22/22 live differential cases, plus 28 Rust integration tests (10 `api_parity`, 18 `rest_compat`).
 - Slice 2 sessions/players: 29 `session_player` integration tests plus 2 `session_store` unit tests (31 total). They cover P01–P15, P17–P20, media placeholders, concurrency, shutdown/expiry, stats, filter defaults/null semantics, unknown-session 404 precedence, and the 501 volume/filter order; REST-16 is a provisional negative control, full-track real-encoded noReplace remains BLOCKED.
-- Slice 3 preparation: WebSocket contract/state-machine/test plan revised 2026-12-16 per the Hermes review (F-01..F-12); planned tests are now WT-01..WT-28 (WT-16 and WT-21 retired). 0 WS tests implemented. W04 101->1011, resume_flow, WS-07 and WS-08 are runtime-confirmed; replay content and close reason text remain UNRESOLVED.
-- Deferred: WebSocket implementation, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
-- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (59 tests).
+- Slice 3 implementation (2026-12-17): WT-01..WT-28 implemented across 23 `websocket_slice3` integration tests, 8 `websocket_store` tests, and 4 `ws` unit tests. WT-16 and WT-21 remain retired. Live differential against an isolated oracle on 23336 matched 27/27 handshake/lifecycle cases. Binary-frame 1003 is a deliberate hardening deviation; slow-client and writer-queue overflow closes have unit-level coverage only; replay queue has no producer in Slice 3.
+- Deferred: valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (92 tests).
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.

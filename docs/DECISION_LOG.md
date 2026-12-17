@@ -543,3 +543,21 @@ corrected.
 Status: proposed for human approval. Conditions 9 (re-run the independent
 review on the revised design) and 10 (human approval before implementation)
 are open. No Rust source, Cargo file, test, oracle or evidence change was made.
+
+
+## Slice 3 implementation decisions (2026-12-17, within approved bounds)
+
+- Connection cap exceeded -> HTTP 503 empty body (connection slot released via
+  RAII). Auth-failure window (10 / 5 min / IP) exceeded -> HTTP 429 empty body.
+- Bounded writer queue overflow (message count or byte budget) -> close 1008.
+- Failed claim commit after 101 (claim lapse or lost state) -> close 1011 with
+  no ready frame; an RAII guard calls `rollback_resume` if the upgrade callback
+  never runs. This keeps `Session-Resumed` and `ready.resumed` consistent.
+- `futures-util =0.3.34` added as a dev-dependency alongside the approved
+  `tokio-tungstenite =0.26.2` as its required SinkExt/StreamExt companion for
+  tests; already present transitively via axum.
+- Replay queue limits are configurable and validated, but Slice 3 has no event
+  producer; nothing is replayed.
+- Server sends 30 s WebSocket Ping frames (liveness); idle disconnect timeout
+  is disabled (`idle_timeout_secs = 0`).
+- Binary inbound frame closes 1003; non-numeric User-Id closes 1011.

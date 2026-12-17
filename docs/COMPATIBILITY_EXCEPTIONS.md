@@ -455,3 +455,14 @@ noted.
   compatibility claim.
 - Slice 2: 31 `session_player`/`session_store` tests and live 23335 smoke
   pass; full workspace 59 tests; no complete compatibility claim.
+
+### Implemented Slice 3 deviations (2026-12-17)
+
+- Deliberate hardening (approved): binary frame -> close 1003; connection cap
+  -> 503; auth-failure window -> 429; writer-queue overflow -> close 1008;
+  slow-client send deadline closes the socket; server-initiated 30 s Ping;
+  message/frame size caps 64 KiB / 16 KiB.
+- Configurable limits use approved values (256 connections, 256 messages /
+  1 MiB queue, 10 s slow-client, 10 auth failures / 300 s, 10 s claim lapse,
+  128 events / 1 MiB replay budget configured but unused).
+- Claim failure after 101 closes 1011 with no ready frame.
