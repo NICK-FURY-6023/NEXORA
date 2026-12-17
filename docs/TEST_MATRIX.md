@@ -73,12 +73,45 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 | P20 | session expiry destroys players | 404 after expiry; stats 0 | `session_expiry_after_resumable_pause` | PASS |
 | REST-09..18 | 23333 player/session routes | overlapping R12–R16/P01–P15 + P17–P20; REST-16 provisional | Covered by the same integration tests | PASS/PARTIAL — see contract for exact route coverage; some 23333 cases are not separately captured. |
 
-## WebSocket (23334 W01–W09; 23333 WS-01..12)
+## WebSocket (23334 W01–W09; 23333 WS-01..12; resume_flow)
 
-| ID | Event/handshake | Status | Notes |
+Slice 3 preparation (revised 2026-12-16 after
+`docs/reviews/slice3-hermes-independent-review.md`): evidence classified in
+`WEBSOCKET_CONTRACT.md`; planned tests WT-01..WT-28 in
+`WEBSOCKET_TEST_PLAN.md`. Implementation is DEFERRED until human approval; no
+Rust WS code or dependency exists.
+
+| ID | Event/handshake | Reference observation (evidence) | Rust status |
 |---|---|---|---|
-| W01–W09 | WS auth, missing/zero/nonnumeric User-Id, ready, invalid frame, reconnect/resume | DEFERRED/UNRESOLVED | No WebSocket implementation. W04 (nonnumeric User-Id → 101 then 1011) is a preserved quirk for the WS slice; W08/W09 in the 54 matrix are not valid resume evidence. |
-| WS-01..12 (run-8) | WS lifecycle/resume/close/events | DEFERRED | Run-8 WS-07/08/09 PASS for the oracle; Rust not implemented. |
+| W01 / WS-01 | wrong password | 401 empty, `lavalink-api-version: 4`, no `session-resumed` (RUNTIME) | DEFERRED (WT-01/WT-02) |
+| W02 | missing/empty User-Id | 400 empty (RUNTIME) | DEFERRED (WT-03) |
+| W03 | User-Id `0` | 400 empty (RUNTIME) | DEFERRED (WT-04) |
+| W04 / WS-03 | non-numeric User-Id | 101, then close 1011, no ready (RUNTIME W04; reason text UNRESOLVED) | DEFERRED (WT-05) |
+| W05 / WS-12 / WS-04 | new session | 101, `session-resumed: false`, `ready{resumed:false}`, immediate `stats{frameStats:null}` (RUNTIME); ready-first enforced by design, stress-tested | DEFERRED (WT-06) |
+| W06 / WS-10 | invalid/inbound text | text ignored, no close, no reply besides stats (RUNTIME) | DEFERRED (WT-13 revised: seeded-track playerUpdate liveness; binary/oversized remain UNRESOLVED) |
+| W07 / WS-06 | reconnect without resume | new session id (RUNTIME) | DEFERRED (WT-07) |
+| W08 | Session-Id without resuming enabled | 101, `session-resumed:false`, new id (RUNTIME; not resume evidence) | DEFERRED (WT-08) |
+| W09 | unknown Session-Id | 101, `session-resumed:false`, new session (RUNTIME; not resume evidence) | DEFERRED (WT-09) |
+| WS-07 / resume_flow | resume success | PATCH `resuming:true` -> close -> reconnect with `Session-Id` -> 101 `session-resumed:true`, `ready{resumed:true,same id}` (RUNTIME) | DEFERRED (WT-10/11); header decided by atomic pre-upgrade reservation (D-030); reference simultaneous-race header NEEDS EVIDENCE |
+| WS-08 | resume timeout | `timeout:1` -> reconnect after expiry -> 101, new id, `resumed:false` (RUNTIME) | DEFERRED (WT-12) |
+| WS-05 / WS-11 | client close 1000/1001 | client-initiated close accepted (RUNTIME; not server close) | DEFERRED |
+| WS-09 | event ordering | `ready, playerUpdate, stats` in one run (RUNTIME; ordering nondeterministic) | DEFERRED (WT-19 presence + pause suppression) |
+| shutdown | server close 1001 on shutdown | SOURCE only (`ShutdownHandler`); no runtime capture | DEFERRED (WT-20 revised: seeded player + cleanup; RUNTIME VERIFICATION REQUIRED) |
+
+Planned store/WS lifecycle tests (all DEFERRED until approval; details in
+`WEBSOCKET_TEST_PLAN.md`):
+
+| ID | Coverage | Finding |
+|---|---|---|
+| WT-16 | **retired** — replaced by WT-25/WT-26 | F-08 |
+| WT-21 | **retired** — replaced by WT-27 | F-02/F-09 |
+| WT-22 | REST PATCH timeout <= 0 — Slice 2 regression, not WS coverage | — |
+| WT-23 | PATCH timeout while resumable does not re-arm expiry | F-01 |
+| WT-24 | PATCH resuming=true while resumable does not resurrect; combined 400 leaves session resumable | F-01 |
+| WT-25 | deterministic stale/duplicate close is a no-op for a newer owner | F-03/F-08 |
+| WT-26 | close-vs-resume atomicity and concurrent claims (serial-order enumeration + barrier stress) | F-03/F-04 |
+| WT-27 | REST and WS stats count live sessions only; pause/resume transitions | F-02 |
+| WT-28 | session id `^[a-z0-9]{16}$`, uniqueness, no uppercase, concurrent creation | F-11 |
 
 ## Codec / loadtracks edge cases (run-8 CODEC-01..05)
 
@@ -94,6 +127,7 @@ Volatile fields (`timestamp`, `uptime`, memory, CPU, session IDs, dates) are sha
 
 - Implemented/verified read-only HTTP cases: 22/22 live differential cases, plus 28 Rust integration tests (10 `api_parity`, 18 `rest_compat`).
 - Slice 2 sessions/players: 29 `session_player` integration tests plus 2 `session_store` unit tests (31 total). They cover P01–P15, P17–P20, media placeholders, concurrency, shutdown/expiry, stats, filter defaults/null semantics, unknown-session 404 precedence, and the 501 volume/filter order; REST-16 is a provisional negative control, full-track real-encoded noReplace remains BLOCKED.
-- Deferred: WebSocket, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
+- Slice 3 preparation: WebSocket contract/state-machine/test plan revised 2026-12-16 per the Hermes review (F-01..F-12); planned tests are now WT-01..WT-28 (WT-16 and WT-21 retired). 0 WS tests implemented. W04 101->1011, resume_flow, WS-07 and WS-08 are runtime-confirmed; replay content and close reason text remain UNRESOLVED.
+- Deferred: WebSocket implementation, valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (59 tests).
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.

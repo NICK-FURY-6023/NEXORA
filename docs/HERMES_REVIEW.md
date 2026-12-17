@@ -185,3 +185,47 @@ a complete Lavalink 4.3.0 implementation.
 Next proposed slice: session/player REST contract with an explicit
 media-connection side-effect decision, then WebSocket lifecycle, then a safe
 codec corpus process.
+
+## Slice 3 architecture review (Phase 4) — status: NOT COMPLETED (blocked)
+
+Date: 2026-12-15, retried 2026-12-16
+
+The Slice 3 authorization requires an independent Hermes review of the
+proposed WebSocket architecture before human approval. The review was not
+obtained in this preparation session:
+
+- The `hermes -z ... --in F:\Lavalink-Rust` launch was attempted three times
+  (PowerShell twice, Bash once) with a read-only prompt.
+- The harness auto-mode safety classifier was unavailable
+  ("claude-sonnet-5[1m] is temporarily unavailable (timed out)"), and the Bash
+  attempt was denied with "Stage 2 classifier error". No Hermes process
+  started; no partial output file was produced.
+- Consequently **no findings exist and none are recorded here**. This section
+  is not an approval, not a stand-in review, and must not be cited as Hermes
+  agreement with `WEBSOCKET_CONTRACT.md` or `WEBSOCKET_STATE_MACHINE.md`.
+
+Required before implementation: run the one-shot review covering handshake
+auth (401 vs 403, non-numeric `User-Id` 1011), the resume state machine and
+connection ownership, serialized writes, the enumerated races, cleanup and
+shutdown, security/malformed input, and test-plan gaps. Record its verdict and
+each AGREE/DISAGREE finding here, and resolve disagreements explicitly before
+writing code.
+
+### Retry log 2026-12-16
+
+- Hermes CLI present (`E:\C_Drive_Migrated\hermes\bin\hermes`, v0.23.3). Two
+  one-shot launches of the read-only review prompt were made.
+- Default provider (`custom:opencode-console`, `deepseek-v4.1-flash-free`)
+  returned, after three retries: `HTTP 429: Free usage limit reached ... Limit
+  resets at 19:32 (in 1h 08m)`; a later attempt reported
+  `Limit resets at 20:03 (in 1h 10m)`. The explicit `--provider nous` override
+  returned the same 429 text.
+- NVIDIA NIM (`--provider nvidia`) is authenticated; the first model ID tested
+  was end-of-life (`HTTP 410 ... model 'meta/llama-3.3-70b-instruct' has
+  reached its end of life on 2026-08-26`). The full review launch on a current
+  NVIDIA model (`moonshotai/kimi-k3.1-pro`) was denied twice by the Claude Code
+  auto-mode safety classifier: `Stage 2 classifier error - blocking based on
+  stage 1 assessment (usually transient — retrying often succeeds)`. No Hermes
+  process started for that launch and no partial output exists.
+- No findings exist. Nothing here is a review, an approval, or Hermes
+  agreement with any Slice 3 document. `docs/reviews/` remains empty.

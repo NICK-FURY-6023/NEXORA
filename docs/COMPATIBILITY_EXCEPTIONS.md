@@ -377,6 +377,68 @@ current Rust code implements it, defers it, or only tests its validation path.
   the transport and update this entry with real evidence.
 - Cross-reference: `MEDIA_CONNECTION_DESIGN.md` §3/§5; P10/P11.
 
+## 22. WebSocket handshake and lifecycle (Slice 3 preparation)
+
+Revised 2026-12-16 per `docs/reviews/slice3-hermes-independent-review.md`;
+see §23 for the deviations this revision records.
+
+- Handshake: missing/wrong `Authorization` -> 401 empty (WS, unlike REST's
+  403); missing/empty/`0` `User-Id` -> 400 empty **before** upgrade;
+  non-numeric `User-Id` -> 101 then 1011 close with no `ready` (W04; reason
+  text UNRESOLVED; 23333 WS-03's empty text frame treated as an Undertow
+  artifact).
+- Successful upgrade: `session-resumed: true|false`, `lavalink-api-version: 4`;
+  `ready` first, then an immediate `stats` frame; periodic stats every 60 s is
+  source-only. Resume is decided by the `Session-Id` header only; the
+  `Resume` header is ignored. Failed/unknown resume creates a new session
+  (W08/W09). `session-resumed` is computed by an atomic pre-upgrade claim
+  (see §23); it cannot change once the 101 is sent.
+- REST `PATCH /v4/sessions/{id}` changes metadata only: `resuming` and
+  `timeout` never change lifecycle state, never resurrect a resumable session
+  and never re-arm an expiry timer (F-01). Timeout is validated after the
+  field assignment (source order preserved); 400 on invalid values.
+- Resume requires `PATCH {"resuming":true}` before close; default timeout 60 s
+  (resume_flow); expiry is silent and a later resume yields a new session
+  (WS-08). Resumable close keeps players; non-resumable close removes them.
+- `stats` (REST and WS) counts live sessions only, never resumable ones (F-02).
+- Session ids are 16 chars `[a-z0-9]` non-cryptographic; the Slice 2
+  mixed-case generator is a known deviation to fix in Slice 3 (source + all
+  runtime samples).
+- Server shutdown close 1001 is SOURCE VERIFIED only (no capture). Track
+  events, `connected=true`/ping, replay queue content, binary/oversized-frame
+  handling and frame size limits remain UNRESOLVED.
+- Classification: PRESERVE for every captured WS behavior; no FIX approved.
+- Cross-reference: `WEBSOCKET_CONTRACT.md`, `WEBSOCKET_STATE_MACHINE.md`,
+  `WEBSOCKET_TEST_PLAN.md`, W01–W09, WS-01..12, `resume_flow.json`, D-030.
+
+## 23. Recorded deviations from the Kotlin reference (Slice 3 design)
+
+Hermes findings F-03/F-04/F-10 required behavior the reference source does not
+show directly. These are deliberate Rust decisions, not evidence of 4.3.0
+behavior; each needs human approval and RUNTIME VERIFICATION REQUIRED where
+noted.
+
+- **Atomic pre-upgrade claim decides `session-resumed` (F-04).** The reference
+  probes `canResume` in the handshake interceptor before upgrading; the Rust
+  design replaces the two-map probe with `reserve_resume` -> header ->
+  `commit_resume` after 101 (rollback on failure). The reference's header
+  value under a simultaneous race is NEEDS EVIDENCE. Trade-off: an
+  uncommitted claim lapses after 10 s (PROPOSED HARDENING value).
+- **Rollback re-arms the full resume timeout.** If the upgrade task fails
+  after reservation, the session returns to `Resumable` with a fresh full
+  timeout, longer than the reference would allow. Deliberate simplicity;
+  revisit if runtime evidence shows a shorter contract.
+- **`detach(id, conn)` owner guard (F-03).** A stale or duplicate close for a
+  connection that no longer owns the session is a no-op. The reference's
+  `afterConnectionClosed` has no such guard; whether the race is reachable in
+  the reference is NEEDS EVIDENCE. Rust keeps the guard as hardening.
+- **Resource bounds (F-10) are PROPOSED HARDENING, not reference behavior:**
+  bounded writer channel (256), slow-client send deadline (10 s), max
+  connections (4096), max message (64 KiB), max frame (16 KiB), no inbound
+  idle timeout, auth rate limit (10 failures/min), replay queue (128), claim
+  lapse (10 s). Values require human approval; none are claimed as
+  Lavalink 4.3.0 limits.
+
 ## Summary of decisions
 
 - Preserve all captured quirks and status codes; do not silently correct PATCH

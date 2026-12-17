@@ -402,3 +402,144 @@ must remain clean.
 Status: authorized by the Slice 2 instructions; execution is part of the
 Slice 2 delivery. No migration work is committed to `master`; no PR is created
 unless explicitly requested.
+
+## D-026 — Slice 3 WebSocket architecture (proposed, not implemented)
+
+Date: 2026-12-15
+
+Decision: implement one writer task per WebSocket connection fed by an `mpsc`
+channel; keep a monotonic `owner_connection` id on each session; make the resume
+claim a single mutex-guarded store operation (Resumable -> Open) that also
+reassigns ownership; have close call `detach(id, owner)` so a late close from a
+superseded connection cannot pause a resumed session. Stats: immediate frame
+after `ready`, then every 60 s; player updates only for players carrying a
+track, every `player_update_interval_secs`. Inbound text is logged and ignored.
+Non-numeric `User-Id` upgrades then closes 1011 with no `ready`. WS auth failure
+is 401 for both missing and wrong passwords.
+
+Rationale: mirrors `SocketContext`/`SocketServer` while making the documented
+resume/pause race and concurrent-write requirements explicit in Rust ownership
+terms. Reuses the Slice 2 store, generation expiry and media placeholder.
+
+Status: proposed for human approval. **Superseded in part by D-030** — the
+"reuses the Slice 2 store" reuse and the PATCH/`pause`/`resume` API described
+here are rejected by the Slice 3 Hermes review (F-01/F-02/F-03/F-11). The
+single-writer, owner/generation and atomic-claim direction stands; the store
+split, handshake reservation and resource bounds are specified in D-030 and the
+revised `WEBSOCKET_CONTRACT.md`/`WEBSOCKET_STATE_MACHINE.md`. Not implemented;
+no dependency added.
+
+## D-027 — Slice 3 dependency boundary
+
+Date: 2026-12-15
+
+Decision: Slice 3 will require enabling the `ws` feature on the existing
+pinned `axum = "=0.8.4"` and adding `tokio-tungstenite` (pinned) as a
+**dev-dependency** for integration tests. No other new dependency is proposed;
+no audio/voice/codec crate is added.
+
+Rationale: axum's WebSocket support is feature-gated; frame-level integration
+tests need a WS client. Both changes are additive and test/build-time safe.
+
+Status: requires explicit approval with the rest of the Slice 3 plan. The
+preparation phase deliberately did not edit `Cargo.toml`.
+
+## D-028 — Evidence classification for WebSocket behavior
+
+Date: 2026-12-15
+
+Decision: every WS behavior in the Slice 3 documents is labeled SOURCE
+VERIFIED, RUNTIME CONFIRMED, TECHNICAL INFERENCE, RUNTIME VERIFICATION
+REQUIRED, or UNRESOLVED. Runtime facts come only from run-8 (23333), the
+normalized 23334 runs and `resume_flow.json`. No close code, timeout or frame
+sequence is invented. Timing-dependent ordering is asserted as presence, not
+order. The 23333 non-numeric close code is not used (client-side 1000);
+23334 W04's 1011 is the evidence. Server shutdown 1001 remains source-only.
+
+Rationale: continue the D-012/D-013 policy and the Slice 1 Hermes requirement
+to separate observation from inference.
+
+Status: accepted for the preparation documents.
+
+## D-029 — Slice 2 Hermes review gap
+
+Date: 2026-12-15
+
+Decision: record that no independent Hermes review of the final Slice 2 commit
+`1d6a86a` exists (`docs/reviews/` empty; `HERMES_REVIEW.md` ends at the first
+slice). Phase 4 of the Slice 3 preparation asks Hermes to review the Slice 3
+architecture; this does not retroactively approve Slice 2, and it does not
+substitute for a human review of the Slice 2 diff.
+
+Rationale: the authorization explicitly requires answering whether Hermes
+reviewed the final Slice 2 commit and forbids treating a stand-in reviewer as
+approval.
+
+Status: audit finding recorded. Human decision required if Slice 2 needs its
+own independent review before further slices build on it.
+
+## D-030 — Slice 3 architecture revision after Hermes independent review
+
+Date: 2026-12-16
+
+Decision: revise the Slice 3 design to address every finding (F-01–F-12) in
+`docs/reviews/slice3-hermes-independent-review.md`; the review report is
+preserved unchanged. Adopted corrections:
+
+1. **Store split (F-01/F-02/F-03).** One map + one mutex + explicit
+   `SessionState { Live{owner}, Claimed{connection}, Resumable{generation} }`.
+   `patch_session_metadata` only assigns `resumable`/`resume_timeout` — never
+   state, owner, generation or timers (the Slice 2 `patch_session` re-arm and
+   resurrect behaviors are rejected). `detach(id, conn)` pauses/removes only
+   the recorded owner; a stale/duplicate close is a no-op. `reserve_resume` /
+   `commit_resume` / `rollback_resume` / `expire` are single atomic
+   transitions. Stats (REST and WS) count `Live` sessions only.
+2. **`Session-Resumed` from the atomic claim (F-04).** The header is decided
+   inside the upgrade handler before the 101 response, from
+   `reserve_resume(id, conn)`; the upgrade task commits or rolls back. A
+   claim-lapse guard (proposed 10 s, approval required) bounds an
+   uncommitted reservation. A header is never modified after the 101 is sent.
+3. **User-Id ordering (F-05).** Pre-upgrade 400 for missing/empty/parse-zero;
+   non-numeric passes to 101 and closes 1011 with no `ready`; never 400.
+4. **Ready-first (F-06).** `ready` is enqueued before the stats/player-update
+   tickers start; the writer is FIFO.
+5. **Inbound/transport policy (F-07).** Text is ignored (source parity).
+   Binary/fragmented/oversized reference behavior stays UNRESOLVED; a Rust
+   transport policy is proposed hardening requiring human approval — not a
+   compatibility claim.
+6. **Session IDs (F-11).** Replace the mixed-case BASE62 generator with a
+   16-char `[a-z0-9]` generator; non-cryptographic, documented as such.
+7. **Resource bounds (F-10).** Bounded writer channel, slow-client send
+   deadline, max connections, max message/frame size, auth-failure rate limit,
+   bounded replay queue, claim-lapse window, task cleanup. All values in the
+   contract's Resource policy table are **proposed Rust hardening parameters;
+   human approval required**; none is presented as 4.3.0 behavior.
+8. **Tests (F-08/F-09/F-12).** WT-16 and WT-21 retired; WT-01–WT-22 revised;
+   WT-23–WT-28 added (PATCH-while-resumable no-rearm/no-resurrect, stale/
+   duplicate close, close-vs-resume atomicity, live/resumable stats, session ID
+   alphabet). Deterministic store-level seams; no fabricated oracle evidence.
+9. **Deviations recorded.** The owner guard (reference has none), the
+   atomic-claim header (reference pre-probes) and the hardening bounds are
+   intentional deviations, documented in `COMPATIBILITY_EXCEPTIONS.md` §23.
+
+Finding status (also in the traceability table in `PROGRESS.md`):
+
+- RESOLVED IN DESIGN: F-01, F-02, F-03 (guard/atomicity), F-04, F-05, F-06,
+  F-08, F-09, F-11, F-12 (test design).
+- PARTIALLY RESOLVED: F-07 (text ignore verified; binary/fragmented/oversized
+  remain UNRESOLVED pending human decision on the Rust transport policy),
+  F-10 (bounds designed; values require human approval; reference limits NEEDS
+  EVIDENCE).
+- NEEDS EVIDENCE: reference stale/duplicate close reachability, reference
+  simultaneous-resume header value, reference shutdown 1001 at runtime,
+  60-second stats cadence, replay content.
+- REQUIRES HUMAN DECISION: resource-limit values, binary/fragmented policy,
+  and the deliberate deviations above (conditions 9–10 of the review).
+
+Rationale: conditions 1–8 of the Hermes review; the ownership/single-writer/
+atomic-claim direction is confirmed, the store reuse and two source claims are
+corrected.
+
+Status: proposed for human approval. Conditions 9 (re-run the independent
+review on the revised design) and 10 (human approval before implementation)
+are open. No Rust source, Cargo file, test, oracle or evidence change was made.

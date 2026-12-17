@@ -147,3 +147,118 @@ cases with a synthetic password.
 
 WebSocket handshake/resume/ready replay and the real media-connection transport
 (Slice 3), after explicit approval; no codec/voice/UDP/Opus/DSP/DAVE.
+
+## Slice 3 — WebSocket lifecycle (preparation only)
+
+Status: **architecture/test documents revised 2026-12-16 per the Hermes
+review (F-01..F-12); no source, dependency, test or evidence changes.**
+Awaiting explicit human approval to implement.
+
+### Scope reconciliation (2026-12-17) — discrepancy, no change applied
+
+A pasted "NEXORA Hermes Slice 3 report reconciliation" prompt was received. It
+references `NexoraSessionManager`, `/nexora/websocket`, a "global event
+broadcast", and a player/voice routing fan-out finding, and says the complete
+report is in the conversation. Scope verification against this repository:
+
+- Branch `feature/lavalink-rust-migration`, HEAD `1d6a86a`; working tree
+  contains only the 2026-12-16 doc revisions plus the untracked review file.
+- `docs/reviews/` holds exactly one report:
+  `slice3-hermes-independent-review.md` (F-01..F-12). It does not mention
+  Nexora, `NexoraSessionManager`, `/nexora/websocket`, global event
+  broadcast, cross-session fan-out, or memory units.
+- `NexoraSessionManager`, `/nexora/websocket` and `nexora` code identifiers
+  exist nowhere in the Rust or Kotlin tree; `NEXORA` appears only as the
+  author tag `NICK-FURY-6023/NEXORA` in `DECISION_LOG.md:399`.
+- No WebSocket implementation exists in Rust (`axum` has no `ws` feature,
+  no WS route), so a global-fan-out defect cannot be confirmed against an
+  implementation target here. The Kotlin reference routes socket sends
+  through per-session contexts.
+
+Conclusion: the pasted prompt describes a different service/report and is
+not reconciled into these documents. The authoritative traceability table
+above (F-01..F-12) stands unchanged. Awaiting the actual report if one
+exists.
+
+### Deliverables (revised 2026-12-16)
+
+- `docs/reviews/slice3-hermes-independent-review.md` — independent review;
+  preserved unchanged (F-01..F-12, conditions 1–10, APPROVE WITH CONDITIONS).
+- `docs/WEBSOCKET_CONTRACT.md` — revised per F-01..F-12 (User-Id ordering,
+  atomic-claim header, metadata-only PATCH, live-only stats, inbound policy,
+  resource policy as PROPOSED HARDENING).
+- `docs/WEBSOCKET_STATE_MACHINE.md` — revised: `Live/Claimed/Resumable` +
+  `ConnId` ownership, `detach`, `reserve/commit/rollback/lapse`, races.
+- `docs/WEBSOCKET_TEST_PLAN.md` — revised: WT-01..WT-28 (WT-16, WT-21 retired).
+- `docs/DECISION_LOG.md` D-030; `docs/TEST_MATRIX.md`;
+  `docs/COMPATIBILITY_EXCEPTIONS.md` §22/§23.
+
+### Hermes F-01..F-12 traceability
+
+| Finding | Status | Documents | Tests |
+|---|---|---|---|
+| F-01 PATCH resurrection / timer re-arm | RESOLVED IN DESIGN | CONTRACT §PATCH; STATE_MACHINE Store API + race 3 | WT-23, WT-24 |
+| F-02 stats count live only | RESOLVED IN DESIGN | CONTRACT §stats; STATE_MACHINE `stats_live` | WT-27 |
+| F-03 live/resumable ownership, close/resume atomicity | RESOLVED IN DESIGN (owner guard is deliberate hardening; reference reachability NEEDS EVIDENCE) | STATE_MACHINE `detach`, races 1–2; COMPAT §23 | WT-25, WT-26 |
+| F-04 `Session-Resumed` header | RESOLVED IN DESIGN (atomic pre-upgrade claim; reference simultaneous-race value NEEDS EVIDENCE) | CONTRACT §reservation; STATE_MACHINE §Handshake reservation | WT-17, WT-26 |
+| F-05 User-Id splitting | RESOLVED IN DESIGN (400 pre-upgrade; 101/1011 post-upgrade) | CONTRACT handshake table | WT-03, WT-04, WT-05 |
+| F-06 ready-first / stats-second | RESOLVED IN DESIGN (single writer; ready enqueued before tickers) | CONTRACT frames; STATE_MACHINE ordering | WT-06, WT-19 |
+| F-07 binary frames | PARTIALLY RESOLVED (unsupported claims removed; policy REQUIRES HUMAN DECISION) | CONTRACT inbound frames | deferred |
+| F-08 weak/invalid tests | RESOLVED IN DESIGN (WT-16/WT-21 retired; WT-25/WT-26 added) | TEST_PLAN | WT-25, WT-26 |
+| F-09 missing coverage | RESOLVED IN DESIGN | TEST_PLAN | WT-23..WT-28 |
+| F-10 resource bounds | PARTIALLY RESOLVED (bounds proposed; values REQUIRE HUMAN APPROVAL, not 4.3.0 behavior) | CONTRACT resource policy; COMPAT §23 | n/a |
+| F-11 session id alphabet | RESOLVED IN DESIGN (mixed-case generator replaced) | CONTRACT, STATE_MACHINE | WT-28 |
+| F-12 shutdown tests | RESOLVED IN DESIGN (seeded player + cleanup assertions) | TEST_PLAN | WT-20 |
+
+### Implementation plan (awaiting approval)
+
+1. Enable `axum/ws`; add `tokio-tungstenite` dev-dependency (only Cargo change).
+2. Replace the session store: `Live/Claimed/Resumable` + explicit `ConnId`
+   owners, `detach`, `reserve/commit/rollback/lapse`, `stats_live`; replace
+   the ID generator with 16-char `[a-z0-9]`.
+3. REST PATCH becomes metadata-only; REST and WS stats use `stats_live`.
+4. WS upgrade handler: 401/400 pre-checks, atomic reservation decides the
+   header, ready then stats, bounded writer, owner-guarded detach, shutdown
+   1001, proposed resource bounds pending approval.
+5. Implement WT-01..WT-28 with the documented harness.
+6. Gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets --
+   -D warnings`, `cargo build`, `cargo test`; update PROGRESS/TEST_MATRIX.
+
+### Audit (2026-12-15)
+
+- Branch `feature/lavalink-rust-migration`, working tree clean, HEAD
+  `1d6a86a14265af0b8559d9bb64f965ebb05daaf9`, equal to
+  `origin/feature/lavalink-rust-migration` (verified with `git ls-remote`).
+- `cargo test --workspace` exit 0: 59 passed, 0 failed (10 `api_parity`,
+  18 `rest_compat`, 29 `session_player`, 2 `session_store`), doc-tests 0.
+- `F:\Lavalink` (Kotlin reference) untouched at `cb2b3b4`, tag `4.3.0`;
+  23334 oracle not started/stopped/reconfigured; G1 evidence unmodified.
+- Hermes review of the final Slice 2 commit: **not present**. `docs/reviews/`
+  is empty and `docs/HERMES_REVIEW.md` covers only the foundation/first slice.
+  Audit item 6 therefore answers "no recorded independent Hermes review of
+  `1d6a86a`"; Slice 3 preparation includes a fresh Hermes architecture review.
+
+Original 2026-12-15 deliverables are superseded by the revised list above.
+
+### Findings that constrain implementation
+
+- `axum` has no `ws` feature enabled; Slice 3 needs a feature/dependency change
+  (`axum/ws`, `tokio-tungstenite` as a dev-dependency) — approval required
+  before any edit.
+- WS auth differs from REST: missing **or wrong** password is 401 (REST wrong is
+  403). Non-numeric `User-Id`: 101 handshake, then 1011 close, no `ready`.
+- Session ids must be 16 chars `[a-z0-9]`; the Slice 2 generator emits
+  mixed-case base62 and must be corrected.
+- Resume requires `PATCH resuming:true` before close; default timeout 60 s;
+  failed/unknown resume silently creates a new session; expiry produces no
+  close frame.
+- `stats` is sent immediately after `ready` and then every 60 s (immediate
+  frame runtime-confirmed; cadence source-only).
+- Server shutdown 1001 is source-only; no runtime capture.
+- Track events, playerUpdate cadence without a real track, binary/invalid-frame
+  handling and the 1011 reason text remain UNRESOLVED/deferred.
+
+### Next
+
+Return the Slice 3 implementation plan and wait for explicit approval. No code,
+no dependency change, no oracle run, no commit.
