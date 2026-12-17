@@ -1,0 +1,31 @@
+# Findings Register
+
+Status is revalidated against HEAD `1584653585a348fe4e5b4c916f31525f222f438e`
+unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
+
+| ID | Finding | Status | Evidence |
+|---|---|---|---|
+| DEF-01 | REST session/player access must be live-only | FIXED (f9aade1) | `session_store.rs` live-only resolver; WT-23/24/29; 404 for Resumable/Claimed |
+| DEF-02 | REST position/filter mutations must dispatch `playerUpdate` via single writer | FIXED (f9aade1) | `handlers.rs`, `state.rs` event registry; WT-30/31/32; trackless filters covered |
+| DEF-03 | Resume frame ordering and retained players incl. trackless; no immediate stats | FIXED (f9aade1) | `ws.rs` initial frames; WT-27/31; periodic stats preserved |
+| DEF-04A | Resume timeout overflow in timer | FIXED (1584653) | 86400 s bound in `patch_session_metadata`, clamped in `arm_expiry`; WT-37 |
+| DEF-04B | Timer task accumulation across resume cycles | FIXED (1584653) | `AbortHandle` stored/cancelled on detach, reserve, commit, rollback, expire, shutdown; unit test |
+| DEF-04C | Unbounded create-collision retry | OPEN (low) | `SessionStore::create` loop remains theoretically unbounded; collision space 36^16 |
+| DEF-05A | Resume claim / HTTP 101 consistency | FIXED (f9aade1) | atomic pre-upgrade `reserve_resume`; `ClaimGuard` drop rollback; failed commit closes 1011 no ready; WT-33 |
+| DEF-05B | Generation semantics on resume/expiry | FIXED (prior reconciliation) | global monotonic generation, state+generation checks in `expire`; source/test verified |
+| DEF-06A | Unbounded auth failure map | FIXED (f9aade1) | prune + 1024-IP cap, fail-closed; WT-35 |
+| DEF-06B | Config validation for zero/extreme values | FIXED (f9aade1) | `WsConfig::parse` bounds; config unit tests |
+| DEF-06C | Writer byte-budget race | FIXED (f9aade1) | CAS loop in `enqueue`; concurrent WT-36 |
+| DEF-06F | Total/resumable session limits | OPEN | `max_connections` caps live WS connections, not retained resumable sessions |
+| DEF-06G | Idle timeout | CONFIGURED-BUT-INACTIVE (approved) | documented in contract; no active enforcement |
+| DEF-06D/E/H/I/J | Remaining hardening items | NEEDS DEFINITION | not specified in current revalidation scope |
+| DEF-07 | Predictable LCG session IDs | OPEN — approval gate | `session_store.rs::generate_id` unchanged; `getrandom` 0.3.x proposal awaits approval |
+| DEF-08 | Earlier noReplace/ordering defect | FIXED (prior reconciliation) | `patch_player` + tests; real-track noReplace remains blocked (no codec) |
+
+## Notes
+
+- DEF-07 CSPRNG proposal: `getrandom = "0.3"` runtime dependency, 16 chars
+  from `[a-z0-9]`, rejection sampling for unbiased symbols, bounded collision
+  retry, fail-closed on entropy errors. No Cargo file has been modified.
+- Real-track noReplace requires a valid encoded track fixture; full-track
+  parity remains explicitly blocked/out of scope.
