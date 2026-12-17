@@ -697,8 +697,15 @@ async fn wt19_player_update_presence_and_resume() {
         })
     })
     .await;
-    // While paused the session is not live: no player updates are produced.
-    assert!(!ctx.state.sessions.is_live_owned_by(&id, 0));
+    // While paused there is no live owner; wait past one interval and confirm
+    // the session stays Resumable with its player intact.
+    assert!(!ctx.state.sessions.is_live_owned_by(&id, 1));
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(matches!(
+        ctx.state.sessions.get(&id).map(|e| e.state),
+        Some(lavalink_server::session_store::SessionState::Resumable { .. })
+    ));
+    assert_eq!(ctx.state.sessions.track_players(&id).len(), 1);
 
     let mut headers = auth_headers();
     headers.push(("Session-Id", &id));
@@ -758,7 +765,15 @@ async fn wt23_patch_timeout_while_resumable_does_not_rearm() {
     let (status, _) = patch_session(&ctx, &id, r#"{"resuming":true,"timeout":1}"#).await;
     assert_eq!(status, StatusCode::OK);
     let _ = ws.close(None).await;
-    wait_until(|| ctx.state.sessions.get(&id).is_some()).await;
+    wait_until(|| {
+        ctx.state.sessions.get(&id).is_some_and(|e| {
+            matches!(
+                e.state,
+                lavalink_server::session_store::SessionState::Resumable { .. }
+            )
+        })
+    })
+    .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
     let (status, json) = patch_session(&ctx, &id, r#"{"timeout":10}"#).await;

@@ -122,10 +122,20 @@ pub async fn websocket_handler(
     let client_name = header_str(&headers, &CLIENT_NAME);
 
     // Atomic pre-upgrade reservation; its result is the truthful header value.
+    // The guard rolls the claim back if the upgrade response is never accepted.
     let claimed = match (parsed_user_id, requested_session.as_deref()) {
-        (Some(_), Some(id)) => state.sessions.reserve_resume(id, conn),
-        _ => false,
+        (Some(_), Some(id)) if state.sessions.reserve_resume(id, conn) => Some((
+            id.to_owned(),
+            ClaimGuard {
+                state: state.clone(),
+                id: id.to_owned(),
+                conn,
+                armed: true,
+            },
+        )),
+        _ => None,
     };
+    let claimed_header = claimed.is_some();
 
     let ws_config = state.config.ws.clone();
     let mut response = upgrade
@@ -145,9 +155,38 @@ pub async fn websocket_handler(
         });
     response.headers_mut().insert(
         SESSION_RESUMED,
-        HeaderValue::from_static(if claimed { "true" } else { "false" }),
+        HeaderValue::from_static(if claimed_header { "true" } else { "false" }),
     );
     response
+}
+
+struct ClaimGuard {
+    state: Arc<AppState>,
+    id: String,
+    conn: ConnId,
+    armed: bool,
+}
+
+impl ClaimGuard {
+    fn commit(&mut self) -> bool {
+        let ok = self
+            .state
+            .sessions
+            .commit_resume(&self.id, self.conn)
+            .is_some();
+        if ok {
+            self.armed = false;
+        }
+        ok
+    }
+}
+
+impl Drop for ClaimGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.state.sessions.rollback_resume(&self.id, self.conn);
+        }
+    }
 }
 
 fn enqueue(
@@ -222,7 +261,7 @@ async fn run_connection(
     user_id: Option<i64>,
     client_name: Option<String>,
     requested_session: Option<String>,
-    claimed: bool,
+    mut claimed: Option<(String, ClaimGuard)>,
     slot: ConnectionSlot,
 ) {
     let _slot = slot;
@@ -234,14 +273,18 @@ async fn run_connection(
         return;
     };
 
-    let (session_id, resumed) = if claimed {
-        match requested_session {
-            Some(id) if state.sessions.commit_resume(&id, conn).is_some() => (id, true),
-            _ => (state.sessions.create(user_id, client_name, conn), false),
+    let (session_id, resumed) = match claimed.as_mut() {
+        Some((id, guard)) => {
+            if !guard.commit() {
+                // Header already said resumed=true; never emit a diverging ready.
+                send_close(&mut socket, slow, CLOSE_INTERNAL).await;
+                return;
+            }
+            (id.clone(), true)
         }
-    } else {
-        (state.sessions.create(user_id, client_name, conn), false)
+        None => (state.sessions.create(user_id, client_name, conn), false),
     };
+    let _ = &requested_session;
 
     let ws_config = state.config.ws.clone();
     let (tx, mut rx) = mpsc::channel::<String>(ws_config.writer_queue_messages.max(1));
