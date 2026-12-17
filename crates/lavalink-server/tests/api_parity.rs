@@ -2,7 +2,7 @@ use axum::{
     body::Body,
     http::{header, Method, Request, StatusCode},
 };
-use lavalink_config::{Config, DEFAULT_FILTERS};
+use lavalink_config::{Config, WsConfig, DEFAULT_FILTERS};
 use lavalink_server::{app, state::AppState};
 use serde_json::Value;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ fn test_config() -> Config {
             .iter()
             .map(|value| (*value).to_owned())
             .collect(),
+        ws: WsConfig::default(),
     }
 }
 

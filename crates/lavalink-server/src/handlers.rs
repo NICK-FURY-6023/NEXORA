@@ -124,8 +124,8 @@ fn info_payload(filters: &[String]) -> Info {
     }
 }
 
-fn stats_payload(state: &AppState) -> Stats {
-    let (players, playing_players) = state.sessions.stats();
+pub(crate) fn stats_payload(state: &AppState) -> Stats {
+    let (players, playing_players) = state.sessions.stats_live();
     let mut system = sysinfo::System::new();
     system.refresh_all();
     let total = system.total_memory();
@@ -241,7 +241,7 @@ pub async fn patch_session(
     };
     match state
         .sessions
-        .patch_session(&session_id, resuming, timeout, &path)
+        .patch_session_metadata(&session_id, resuming, timeout, &path)
     {
         Ok(session) => Json(session).into_response(),
         Err(error) => error_response(error),
@@ -387,7 +387,8 @@ fn allowed_methods(path: &str) -> Option<&'static str> {
         | "/v4/stats"
         | "/v4/routeplanner/status"
         | "/"
-        | "/v3/websocket" => Some("GET"),
+        | "/v3/websocket"
+        | "/v4/websocket" => Some("GET"),
         "/v4/routeplanner/free/all" | "/v4/routeplanner/free/address" | "/v4/decodetracks" => {
             Some("POST")
         }

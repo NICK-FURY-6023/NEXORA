@@ -1,0 +1,313 @@
+//! Store-level WebSocket lifecycle tests (WT-23b, WT-24b, WT-25, WT-26,
+//! WT-27, WT-28, rollback, claim lapse). No WS dev-dependency required.
+
+use std::sync::{Arc, Barrier};
+use std::time::Duration;
+
+use lavalink_protocol::{Track, TrackInfo};
+use lavalink_server::session_store::{SessionState, SessionStore};
+
+fn track(position: u64) -> Track {
+    Track {
+        encoded: "QAAA".to_owned(),
+        info: TrackInfo {
+            identifier: "id".to_owned(),
+            is_seekable: true,
+            author: "a".to_owned(),
+            length: 1000,
+            is_stream: false,
+            position,
+            title: "t".to_owned(),
+            uri: None,
+            source_name: "test".to_owned(),
+            artwork_url: None,
+            isrc: None,
+        },
+        plugin_info: serde_json::Value::Null,
+        user_data: serde_json::Value::Null,
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 16
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+fn state(store: &SessionStore, id: &str) -> Option<SessionState> {
+    store.get(id).map(|entry| entry.state)
+}
+
+#[test]
+fn wt25_stale_and_duplicate_close() {
+    let store = SessionStore::new(vec![]);
+    assert!(store.create_with_id("s25", 1, None, true, 60));
+    // A closes (conn 0 owner from test seam); B resumes with conn 2.
+    assert!(store.detach("s25", 0));
+    assert!(store.reserve_resume("s25", 2));
+    assert!(store.commit_resume("s25", 2).is_some());
+    assert!(store.seed_player_track("s25", 1, track(5)));
+
+    // Stale close from A's owner id is a no-op.
+    assert!(!store.detach("s25", 0));
+    assert_eq!(state(&store, "s25"), Some(SessionState::Live { owner: 2 }));
+    assert_eq!(store.track_players("s25").len(), 1);
+    assert!(store.is_live_owned_by("s25", 2));
+
+    // Duplicate detach from owner 2: first pauses, second no-op.
+    assert!(store.detach("s25", 2));
+    let gen = match state(&store, "s25") {
+        Some(SessionState::Resumable { generation }) => generation,
+        other => panic!("expected Resumable, got {other:?}"),
+    };
+    assert!(!store.detach("s25", 2));
+    assert_eq!(
+        state(&store, "s25"),
+        Some(SessionState::Resumable { generation: gen })
+    );
+
+    // Non-resumable stale close removes nothing when owner mismatches.
+    assert!(store.create_with_id("s25b", 1, None, false, 60));
+    assert!(!store.detach("s25b", 9));
+    assert!(store.get("s25b").is_some());
+    assert!(store.detach("s25b", 0));
+    assert!(store.get("s25b").is_none());
+
+    // Stale close before B's reserve: claim fails, A's close pauses A.
+    assert!(store.create_with_id("s25c", 1, None, true, 60));
+    assert!(!store.reserve_resume("s25c", 2));
+    assert!(store.detach("s25c", 0));
+    assert!(matches!(
+        state(&store, "s25c"),
+        Some(SessionState::Resumable { .. })
+    ));
+}
+
+#[test]
+fn wt25_stale_close_after_b_to_c_resume() {
+    let store = SessionStore::new(vec![]);
+    assert!(store.create_with_id("s25d", 1, None, true, 60));
+    assert!(store.detach("s25d", 0));
+    assert!(store.reserve_resume("s25d", 2));
+    assert!(store.commit_resume("s25d", 2).is_some());
+    assert!(store.detach("s25d", 2));
+    assert!(store.reserve_resume("s25d", 3));
+    assert!(store.commit_resume("s25d", 3).is_some());
+    assert!(!store.detach("s25d", 2));
+    assert_eq!(
+        store.get("s25d").unwrap().state,
+        SessionState::Live { owner: 3 }
+    );
+}
+
+#[test]
+fn wt26_serial_orders_of_close_and_resume() {
+    // All 6 serial orders of detach(A=1), reserve(B=2), commit(B=2).
+    let ops = ["detach", "reserve", "commit"];
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                if a == b || b == c || a == c {
+                    continue;
+                }
+                let order = [ops[a], ops[b], ops[c]];
+                let store = SessionStore::new(vec![]);
+                assert!(store.create_with_id("s26", 1, None, true, 60));
+                assert!(store.seed_player_track("s26", 1, track(0)));
+                let mut reserve_result = None;
+                for op in order {
+                    match op {
+                        "detach" => {
+                            store.detach("s26", 0);
+                        }
+                        "reserve" => reserve_result = Some(store.reserve_resume("s26", 2)),
+                        "commit" => {
+                            store.commit_resume("s26", 2);
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+                let final_state = state(&store, "s26");
+                let resumed = final_state == Some(SessionState::Live { owner: 2 });
+                let claimed = matches!(final_state, Some(SessionState::Claimed { connection: 2 }));
+                let paused = matches!(final_state, Some(SessionState::Resumable { .. }));
+                assert!(
+                    resumed || paused || claimed,
+                    "unexpected state {final_state:?} for {order:?}"
+                );
+                assert!(
+                    !(resumed && paused),
+                    "close and resume both won for {order:?}"
+                );
+                if final_state == Some(SessionState::Live { owner: 2 }) {
+                    assert_eq!(
+                        reserve_result,
+                        Some(true),
+                        "Live B without claim: {order:?}"
+                    );
+                }
+                if reserve_result == Some(true) {
+                    assert!(
+                        resumed || claimed,
+                        "successful claim left neither Live nor Claimed: {order:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn wt26_barrier_stress_close_vs_resume() {
+    let store = Arc::new(SessionStore::new(vec![]));
+    for round in 0..1000u64 {
+        let id = format!("stress-{round}");
+        assert!(store.create_with_id(&id, 1, None, true, 60));
+        let barrier = Arc::new(Barrier::new(2));
+        let s1 = store.clone();
+        let id1 = id.clone();
+        let b1 = barrier.clone();
+        let t1 = std::thread::spawn(move || {
+            b1.wait();
+            s1.detach(&id1, 0)
+        });
+        let s2 = store.clone();
+        let id2 = id.clone();
+        let b2 = barrier.clone();
+        let t2 = std::thread::spawn(move || {
+            b2.wait();
+            let claimed = s2.reserve_resume(&id2, 2);
+            let committed = if claimed {
+                s2.commit_resume(&id2, 2).is_some()
+            } else {
+                false
+            };
+            (claimed, committed)
+        });
+        let detached = t1.join().unwrap();
+        let (claimed, committed) = t2.join().unwrap();
+        assert_eq!(claimed, committed, "claim without commit for round {round}");
+        let final_state = store.get(&id).map(|e| e.state);
+        match final_state {
+            Some(SessionState::Live { owner: 2 }) => {
+                assert!(claimed, "live owner 2 without claim, round {round}");
+            }
+            Some(SessionState::Resumable { .. }) => {
+                assert!(!claimed, "claim true but final Resumable, round {round}");
+                assert!(detached, "Resumable without a detach, round {round}");
+            }
+            other => panic!("unexpected state {other:?} round {round}"),
+        }
+    }
+}
+
+#[test]
+fn wt23_wt24_patch_metadata_preserves_state_and_generation() {
+    let store = SessionStore::new(vec![]);
+    assert!(store.create_with_id("s23", 1, None, true, 60));
+    assert!(store.detach("s23", 0));
+    let Some(SessionState::Resumable { generation }) = state(&store, "s23") else {
+        panic!("expected resumable");
+    };
+
+    let path = "/v4/sessions/s23";
+    let session = store
+        .patch_session_metadata("s23", None, Some(10), path)
+        .expect("patch timeout");
+    assert_eq!(session.timeout_secs, 10);
+    assert_eq!(
+        state(&store, "s23"),
+        Some(SessionState::Resumable { generation })
+    );
+
+    let session = store
+        .patch_session_metadata("s23", Some(true), None, path)
+        .expect("patch resuming");
+    assert!(session.resuming);
+    assert_eq!(
+        state(&store, "s23"),
+        Some(SessionState::Resumable { generation })
+    );
+
+    // Combined invalid body: source order assigns resuming before timeout error.
+    assert!(store
+        .patch_session_metadata("s23", Some(true), Some(0), path)
+        .is_err());
+    assert_eq!(
+        state(&store, "s23"),
+        Some(SessionState::Resumable { generation })
+    );
+}
+
+#[tokio::test]
+async fn rollback_and_claim_lapse_restore_resumable() {
+    let store = SessionStore::new_with_claim_lapse(vec![], 40);
+    assert!(store.create_with_id("srb", 1, None, true, 60));
+    assert!(store.detach("srb", 0));
+    assert!(store.reserve_resume("srb", 5));
+    assert_eq!(
+        state(&store, "srb"),
+        Some(SessionState::Claimed { connection: 5 })
+    );
+    assert!(!store.rollback_resume("srb", 6));
+    assert!(store.rollback_resume("srb", 5));
+    assert!(matches!(
+        state(&store, "srb"),
+        Some(SessionState::Resumable { .. })
+    ));
+    assert!(store.commit_resume("srb", 5).is_none());
+    assert!(store.reserve_resume("srb", 7));
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(matches!(
+        state(&store, "srb"),
+        Some(SessionState::Resumable { .. })
+    ));
+    assert!(store.commit_resume("srb", 7).is_none());
+    assert!(store.reserve_resume("srb", 8));
+    assert!(store.commit_resume("srb", 8).is_some());
+    assert_eq!(state(&store, "srb"), Some(SessionState::Live { owner: 8 }));
+}
+
+#[test]
+fn wt27_stats_live_excludes_resumable() {
+    let store = SessionStore::new(vec![]);
+    assert!(store.create_with_id("s27", 1, None, true, 60));
+    assert!(store.seed_player_track("s27", 1, track(0)));
+    assert_eq!(store.stats_live(), (1, 1));
+    assert!(store.detach("s27", 0));
+    assert_eq!(store.stats_live(), (0, 0));
+    assert!(store.reserve_resume("s27", 3));
+    assert_eq!(store.stats_live(), (0, 0));
+    assert!(store.commit_resume("s27", 3).is_some());
+    assert_eq!(store.stats_live(), (1, 1));
+}
+
+#[test]
+fn wt28_session_id_shape_and_uniqueness() {
+    let store = SessionStore::new(vec![]);
+    let mut ids = std::collections::HashSet::new();
+    for _ in 0..1000 {
+        let id = store.create(1, None, 1);
+        assert!(valid_id(&id), "bad id {id:?}");
+        assert!(ids.insert(id));
+    }
+    let store = Arc::new(SessionStore::new(vec![]));
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let store = store.clone();
+        handles.push(std::thread::spawn(move || {
+            (0..100)
+                .map(|_| store.create(1, None, 2))
+                .collect::<Vec<_>>()
+        }));
+    }
+    let mut all = std::collections::HashSet::new();
+    for handle in handles {
+        for id in handle.join().unwrap() {
+            assert!(valid_id(&id), "bad id {id:?}");
+            assert!(all.insert(id), "duplicate id");
+        }
+    }
+    assert_eq!(all.len(), 800);
+}

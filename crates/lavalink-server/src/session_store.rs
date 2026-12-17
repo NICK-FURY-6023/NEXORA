@@ -25,12 +25,17 @@ use Omissible::{Omitted, Present};
 
 const DEFAULT_SESSION_TIMEOUT_SECS: u64 = 60;
 const DEFAULT_VOLUME: i32 = 100;
-const BASE62: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const DEFAULT_CLAIM_LAPSE_MS: u64 = 10_000;
+const SESSION_ID_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+
+/// Monotonic connection id allocated at handshake entry, before the 101.
+pub type ConnId = u64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
-    Open,
-    Resumable,
+    Live { owner: ConnId },
+    Claimed { connection: ConnId },
+    Resumable { generation: u64 },
 }
 
 #[derive(Debug, Clone)]
@@ -107,7 +112,6 @@ pub struct SessionEntry {
     pub state: SessionState,
     pub players: HashMap<u64, PlayerData>,
     pub media_connections: HashSet<u64>,
-    pub generation: u64,
 }
 
 impl SessionEntry {
@@ -116,16 +120,16 @@ impl SessionEntry {
         client_name: Option<String>,
         resumable: bool,
         resume_timeout: u64,
+        owner: ConnId,
     ) -> Self {
         Self {
             user_id,
             client_name,
             resumable,
             resume_timeout,
-            state: SessionState::Open,
+            state: SessionState::Live { owner },
             players: HashMap::new(),
             media_connections: HashSet::new(),
-            generation: 0,
         }
     }
 }
@@ -229,11 +233,17 @@ pub struct SessionStore {
 struct SessionInner {
     sessions: Mutex<HashMap<String, SessionEntry>>,
     next_id: AtomicU64,
+    next_generation: AtomicU64,
+    claim_lapse_ms: u64,
     disabled_filters: Vec<String>,
 }
 
 impl SessionStore {
     pub fn new(enabled_filters: Vec<String>) -> Self {
+        Self::new_with_claim_lapse(enabled_filters, DEFAULT_CLAIM_LAPSE_MS)
+    }
+
+    pub fn new_with_claim_lapse(enabled_filters: Vec<String>, claim_lapse_ms: u64) -> Self {
         let disabled_filters = DEFAULT_FILTERS
             .iter()
             .filter(|name| !enabled_filters.iter().any(|enabled| enabled == *name))
@@ -244,6 +254,8 @@ impl SessionStore {
             inner: Arc::new(SessionInner {
                 sessions: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
+                next_generation: AtomicU64::new(0),
+                claim_lapse_ms,
                 disabled_filters,
             }),
         }
@@ -256,6 +268,34 @@ impl SessionStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn next_generation(&self) -> u64 {
+        self.inner.next_generation.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    fn arm_expiry(&self, id: &str, timeout_secs: u64, generation: u64) {
+        let owned_id = id.to_owned();
+        let store = self.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
+                store.expire(&owned_id, generation);
+            });
+        }
+    }
+
+    fn arm_claim_lapse(&self, id: &str, conn: ConnId) {
+        let owned_id = id.to_owned();
+        let store = self.clone();
+        let lapse = Duration::from_millis(self.inner.claim_lapse_ms);
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                tokio::time::sleep(lapse).await;
+                store.lapse_claim(&owned_id, conn);
+            });
+        }
+    }
+
+    /// Non-cryptographic 16-char lowercase `[a-z0-9]` id (reference alphabet).
     fn generate_id(&self) -> String {
         let counter = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()
@@ -266,16 +306,16 @@ impl SessionStore {
         let mut bytes = [0u8; 16];
 
         for byte in &mut bytes {
-            *byte = BASE62[(value as usize) % BASE62.len()];
             value = value
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
+            *byte = SESSION_ID_ALPHABET[((value >> 33) as usize) % SESSION_ID_ALPHABET.len()];
         }
 
-        String::from_utf8(bytes.to_vec()).expect("base62 alphabet is ASCII")
+        String::from_utf8(bytes.to_vec()).expect("session alphabet is ASCII")
     }
 
-    pub fn create(&self, user_id: i64, client_name: Option<String>) -> String {
+    pub fn create(&self, user_id: i64, client_name: Option<String>, conn: ConnId) -> String {
         loop {
             let id = self.generate_id();
             let mut sessions = self.sessions();
@@ -289,12 +329,14 @@ impl SessionStore {
                     client_name.clone(),
                     false,
                     DEFAULT_SESSION_TIMEOUT_SECS,
+                    conn,
                 ),
             );
             return id;
         }
     }
 
+    /// Test/REST seam: creates a live session owned by test conn id 0.
     pub fn create_with_id(
         &self,
         id: impl Into<String>,
@@ -310,7 +352,7 @@ impl SessionStore {
         }
         sessions.insert(
             id,
-            SessionEntry::new(user_id, client_name, resumable, resume_timeout),
+            SessionEntry::new(user_id, client_name, resumable, resume_timeout, 0),
         );
         true
     }
@@ -319,7 +361,8 @@ impl SessionStore {
         self.sessions().get(id).cloned()
     }
 
-    pub fn patch_session(
+    /// Metadata only (F-01): never changes state, owner, generation, or timers.
+    pub fn patch_session_metadata(
         &self,
         id: &str,
         resuming: Option<bool>,
@@ -332,10 +375,6 @@ impl SessionStore {
             .ok_or_else(|| ApiError::not_found("Session not found", path))?;
 
         if let Some(resuming) = resuming {
-            if resuming && session.state == SessionState::Resumable {
-                session.state = SessionState::Open;
-                session.generation = session.generation.wrapping_add(1);
-            }
             session.resumable = resuming;
         }
         if let Some(timeout) = timeout {
@@ -346,16 +385,6 @@ impl SessionStore {
                 ));
             }
             session.resume_timeout = timeout as u64;
-            if session.state == SessionState::Resumable {
-                session.generation = session.generation.wrapping_add(1);
-                let generation = session.generation;
-                let owned_id = id.to_owned();
-                let store = self.clone();
-                tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(timeout as u64)).await;
-                    store.expire(&owned_id, generation);
-                });
-            }
         }
 
         Ok(Session {
@@ -364,52 +393,108 @@ impl SessionStore {
         })
     }
 
-    pub fn pause(&self, id: &str, path: &str) -> Result<(), ApiError> {
-        let (timeout, generation) = {
+    /// Owner-guarded close (F-03). Stale/duplicate closes are a no-op.
+    pub fn detach(&self, id: &str, conn: ConnId) -> bool {
+        let mut arm = None;
+        let mut acted = false;
+        {
             let mut sessions = self.sessions();
-            let session = sessions
-                .get_mut(id)
-                .ok_or_else(|| ApiError::not_found("Session not found", path))?;
-
-            if !session.resumable {
-                sessions.remove(id);
-                return Ok(());
+            let Some(session) = sessions.get_mut(id) else {
+                return false;
+            };
+            match session.state {
+                SessionState::Live { owner } if owner == conn => {
+                    acted = true;
+                    if session.resumable {
+                        let generation = self.next_generation();
+                        session.state = SessionState::Resumable { generation };
+                        arm = Some((session.resume_timeout, generation));
+                    } else {
+                        sessions.remove(id);
+                    }
+                }
+                _ => {}
             }
-
-            session.state = SessionState::Resumable;
-            session.generation = session.generation.wrapping_add(1);
-            (session.resume_timeout, session.generation)
-        };
-
-        let owned_id = id.to_owned();
-        let store = self.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(timeout)).await;
-            store.expire(&owned_id, generation);
-        });
-
-        Ok(())
+        }
+        if let Some((timeout, generation)) = arm {
+            self.arm_expiry(id, timeout, generation);
+        }
+        acted
     }
 
-    pub fn resume(&self, id: &str, path: &str) -> Result<bool, ApiError> {
-        let mut sessions = self.sessions();
-        let session = sessions
-            .get_mut(id)
-            .ok_or_else(|| ApiError::not_found("Session not found", path))?;
-
-        if session.state == SessionState::Open {
-            return Ok(false);
+    /// Atomic pre-upgrade claim (F-04). The boolean is the `Session-Resumed`
+    /// header and the `ready.resumed` value.
+    pub fn reserve_resume(&self, id: &str, conn: ConnId) -> bool {
+        {
+            let mut sessions = self.sessions();
+            let Some(session) = sessions.get_mut(id) else {
+                return false;
+            };
+            if !matches!(session.state, SessionState::Resumable { .. }) {
+                return false;
+            }
+            session.state = SessionState::Claimed { connection: conn };
         }
+        self.arm_claim_lapse(id, conn);
+        true
+    }
 
-        session.state = SessionState::Open;
-        session.generation = session.generation.wrapping_add(1);
-        Ok(true)
+    /// Claimed{conn} -> Live{conn}; returns the players snapshot on success.
+    pub fn commit_resume(&self, id: &str, conn: ConnId) -> Option<Vec<Player>> {
+        let mut sessions = self.sessions();
+        let session = sessions.get_mut(id)?;
+        if session.state != (SessionState::Claimed { connection: conn }) {
+            return None;
+        }
+        session.state = SessionState::Live { owner: conn };
+        let mut players: Vec<PlayerData> = session.players.values().cloned().collect();
+        players.sort_by_key(|player| player.guild_id);
+        Some(
+            players
+                .into_iter()
+                .map(|player| player.to_player())
+                .collect(),
+        )
+    }
+
+    fn restore_resumable(&self, id: &str, conn: ConnId) -> bool {
+        let arm = {
+            let mut sessions = self.sessions();
+            match sessions.get_mut(id) {
+                Some(session) if session.state == (SessionState::Claimed { connection: conn }) => {
+                    let generation = self.next_generation();
+                    session.state = SessionState::Resumable { generation };
+                    Some((session.resume_timeout, generation))
+                }
+                _ => None,
+            }
+        };
+        match arm {
+            Some((timeout, generation)) => {
+                self.arm_expiry(id, timeout, generation);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Failed upgrade after a successful reservation restores Resumable.
+    pub fn rollback_resume(&self, id: &str, conn: ConnId) -> bool {
+        self.restore_resumable(id, conn)
+    }
+
+    /// Uncommitted reservation older than the claim-lapse window rolls back.
+    pub fn lapse_claim(&self, id: &str, conn: ConnId) -> bool {
+        self.restore_resumable(id, conn)
     }
 
     pub fn expire(&self, id: &str, generation: u64) -> bool {
         let mut sessions = self.sessions();
         let should_remove = sessions.get(id).is_some_and(|session| {
-            session.state == SessionState::Resumable && session.generation == generation
+            matches!(
+                session.state,
+                SessionState::Resumable { generation: g } if g == generation
+            )
         });
         if should_remove {
             sessions.remove(id);
@@ -427,23 +512,68 @@ impl SessionStore {
         self.sessions().clear();
     }
 
-    pub fn stats(&self) -> (u32, u32) {
+    /// Live sessions only (F-02): Claimed and Resumable are excluded.
+    pub fn stats_live(&self) -> (u32, u32) {
         let sessions = self.sessions();
-        let players = sessions
+        let live = sessions
             .values()
-            .map(|session| session.players.len() as u32)
-            .sum();
-        let playing = sessions
-            .values()
-            .map(|session| {
-                session
-                    .players
-                    .values()
-                    .filter(|player| player.track.is_some() && !player.paused)
-                    .count() as u32
-            })
-            .sum();
+            .filter(|session| matches!(session.state, SessionState::Live { .. }));
+        let mut players = 0u32;
+        let mut playing = 0u32;
+        for session in live {
+            players += session.players.len() as u32;
+            playing += session
+                .players
+                .values()
+                .filter(|player| player.track.is_some() && !player.paused)
+                .count() as u32;
+        }
         (players, playing)
+    }
+
+    /// Doc-hidden test seam (like `create_with_id`): seed a track-bearing player
+    /// so `playerUpdate`/stats paths are reachable without a codec.
+    #[doc(hidden)]
+    pub fn seed_player_track(&self, session_id: &str, guild_id: u64, track: Track) -> bool {
+        let mut sessions = self.sessions();
+        let Some(session) = sessions.get_mut(session_id) else {
+            return false;
+        };
+        let player = session
+            .players
+            .entry(guild_id)
+            .or_insert_with(|| PlayerData {
+                guild_id,
+                ..Default::default()
+            });
+        player.track = Some(track);
+        true
+    }
+
+    /// Snapshot of track-bearing players for one session (any state).
+    pub fn track_players(&self, session_id: &str) -> Vec<(u64, u64)> {
+        let sessions = self.sessions();
+        let Some(session) = sessions.get(session_id) else {
+            return Vec::new();
+        };
+        let mut result: Vec<(u64, u64)> = session
+            .players
+            .values()
+            .filter_map(|player| {
+                player
+                    .track
+                    .as_ref()
+                    .map(|track| (player.guild_id, track.info.position))
+            })
+            .collect();
+        result.sort_by_key(|(guild, _)| *guild);
+        result
+    }
+
+    pub fn is_live_owned_by(&self, id: &str, conn: ConnId) -> bool {
+        self.sessions()
+            .get(id)
+            .is_some_and(|session| session.state == (SessionState::Live { owner: conn }))
     }
 
     pub fn ensure_media_connection(&self, session_id: &str, guild_id: u64) -> bool {
@@ -715,7 +845,7 @@ mod tests {
     #[test]
     fn stats_counts_a_tracked_player_as_playing() {
         let (store, id, guild) = seeded_store();
-        assert_eq!(store.stats(), (1, 1));
+        assert_eq!(store.stats_live(), (1, 1));
 
         let players = store.get_players(&id, "test").expect("players");
         assert_eq!(players.len(), 1);

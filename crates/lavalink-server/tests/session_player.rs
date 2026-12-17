@@ -5,8 +5,8 @@ use axum::{
     http::{HeaderMap, Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use lavalink_config::{Config, DEFAULT_FILTERS};
-use lavalink_server::{app, state::AppState};
+use lavalink_config::{Config, WsConfig, DEFAULT_FILTERS};
+use lavalink_server::{app, session_store::SessionState, state::AppState};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -37,6 +37,7 @@ impl TestCtx {
             player_update_interval_secs: 5,
             connect_timeout_ms: 3000,
             filters,
+            ws: WsConfig::default(),
         };
         Self {
             state: Arc::new(AppState::new(config)),
@@ -179,7 +180,7 @@ async fn session_patch_combined_body_is_source_partial() {
     // Source order assigns resumable before validating timeout; this 400 leaves
     // the session resumable. A non-resumable pause would destroy it, so a
     // successful pause proves the partial mutation is source-derived, not FIX.
-    ctx.state.sessions.pause(&session, "test").expect("pause");
+    assert!(ctx.state.sessions.detach(&session, 0));
     let reply = ctx.patch_session(&session, r#"{}"#).await;
     assert_eq!(reply.0, StatusCode::OK);
 }
@@ -188,7 +189,7 @@ async fn session_patch_combined_body_is_source_partial() {
 async fn session_resuming_false_while_paused_does_not_cancel_timer() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-no-cancel", true, 1);
-    ctx.state.sessions.pause(&session, "test").expect("pause");
+    assert!(ctx.state.sessions.detach(&session, 0));
 
     let (status, _, json) = ctx.patch_session(&session, r#"{"resuming":false}"#).await;
     assert_eq!(status, StatusCode::OK);
@@ -203,26 +204,26 @@ async fn session_resuming_false_while_paused_does_not_cancel_timer() {
 }
 
 #[tokio::test]
-async fn session_resume_after_pause() {
+async fn session_patch_does_not_resurrect_resumable() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-resume", true, 30);
-    ctx.state.sessions.pause(&session, "test").expect("pause");
+    assert!(ctx.state.sessions.detach(&session, 0));
 
     let (status, _, json) = ctx.patch_session(&session, r#"{"resuming":true}"#).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json["resuming"], true);
     assert_eq!(json["timeout"], 30);
 
-    tokio::time::sleep(Duration::from_millis(350)).await;
-    let (status, _, _) = ctx.patch_session(&session, r#"{}"#).await;
-    assert_eq!(status, StatusCode::OK);
+    // PATCH is metadata-only (F-01): state stays Resumable, not Live.
+    let entry = ctx.state.sessions.get(&session).expect("session exists");
+    assert!(matches!(entry.state, SessionState::Resumable { .. }));
 }
 
 #[tokio::test]
 async fn session_expiry_after_resumable_pause() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-expiry", true, 1);
-    ctx.state.sessions.pause(&session, "test").expect("pause");
+    assert!(ctx.state.sessions.detach(&session, 0));
 
     tokio::time::sleep(Duration::from_millis(1300)).await;
     let reply = ctx.patch_session(&session, r#"{}"#).await;
@@ -236,7 +237,7 @@ async fn session_expiry_after_resumable_pause() {
 async fn session_non_resumable_pause_removes_it() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-no-resume", false, 1);
-    ctx.state.sessions.pause(&session, "test").expect("pause");
+    assert!(ctx.state.sessions.detach(&session, 0));
 
     let reply = ctx.patch_session(&session, r#"{}"#).await;
     assert_error(&reply, 404, "Session not found");
@@ -751,22 +752,19 @@ async fn concurrent_player_updates() {
 }
 
 #[tokio::test]
-async fn session_patch_timeout_restarts_expiry() {
+async fn session_patch_timeout_does_not_rearm_expiry() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-timeout-restart", true, 30);
-    ctx.state.sessions.pause(&session, "test").expect("pause");
+    assert!(ctx.state.sessions.detach(&session, 0));
 
-    let (status, _, json) = ctx.patch_session(&session, r#"{"timeout":2}"#).await;
+    let (status, _, json) = ctx.patch_session(&session, r#"{"timeout":1}"#).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["timeout"], 2);
+    assert_eq!(json["timeout"], 1);
 
-    tokio::time::sleep(Duration::from_millis(1300)).await;
+    // Metadata-only PATCH (F-01): the original 30 s timer still governs.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
     let (status, _, _) = ctx.patch_session(&session, r#"{}"#).await;
     assert_eq!(status, StatusCode::OK);
-
-    tokio::time::sleep(Duration::from_millis(1300)).await;
-    let reply = ctx.patch_session(&session, r#"{}"#).await;
-    assert_error(&reply, 404, "Session not found");
 }
 
 #[tokio::test]

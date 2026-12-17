@@ -9,7 +9,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
-use lavalink_config::{Config, DEFAULT_FILTERS};
+use lavalink_config::{Config, WsConfig, DEFAULT_FILTERS};
 use lavalink_server::state::AppState;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -27,6 +27,7 @@ fn state() -> Arc<AppState> {
             .iter()
             .map(|value| (*value).to_owned())
             .collect(),
+        ws: WsConfig::default(),
     }))
 }
 
