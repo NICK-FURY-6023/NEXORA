@@ -452,8 +452,10 @@ async fn wt10_wt15_resume_retains_players() {
     assert_eq!(ready["op"], "ready");
     assert_eq!(ready["resumed"], true);
     assert_eq!(ready["sessionId"], id.as_str());
-    let stats = next_json(&mut ws).await;
-    assert_eq!(stats["op"], "stats");
+    let update = next_json(&mut ws).await;
+    assert_eq!(update["op"], "playerUpdate");
+    assert_eq!(update["guildId"], "42");
+    assert_eq!(update["state"]["position"], 123);
 
     let (status, players) = ctx
         .rest("GET", &format!("/v4/sessions/{id}/players"), "")
@@ -758,7 +760,7 @@ async fn wt22_rest_patch_timeout_zero_regression() {
 }
 
 #[tokio::test]
-async fn wt23_patch_timeout_while_resumable_does_not_rearm() {
+async fn wt23_rest_patch_while_resumable_returns_404_without_rearming() {
     let ctx = start().await;
     let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
     let id = ready_f["sessionId"].as_str().expect("id").to_owned();
@@ -774,14 +776,15 @@ async fn wt23_patch_timeout_while_resumable_does_not_rearm() {
         })
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
 
+    // Paused sessions are not visible through REST; original 1 s timer remains.
     let (status, json) = patch_session(&ctx, &id, r#"{"timeout":10}"#).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["timeout"], 10);
-
-    // Original 1 s deadline still fires.
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["message"]
+        .as_str()
+        .is_some_and(|m| m.contains("Session not found")));
     wait_until(|| ctx.state.sessions.get(&id).is_none()).await;
+
     let mut headers = auth_headers();
     headers.push(("Session-Id", &id));
     let (mut ws, resp_headers, ready) = open_ready(&ctx, &headers).await;
@@ -793,7 +796,7 @@ async fn wt23_patch_timeout_while_resumable_does_not_rearm() {
 }
 
 #[tokio::test]
-async fn wt24_patch_resuming_does_not_resurrect() {
+async fn wt24_rest_patch_while_resumable_returns_404_and_resume_keeps_players() {
     let ctx = start().await;
     let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
     let id = ready_f["sessionId"].as_str().expect("id").to_owned();
@@ -811,17 +814,21 @@ async fn wt24_patch_resuming_does_not_resurrect() {
     })
     .await;
 
-    // WT-24b: invalid combined body -> 400, session stays Resumable.
-    let (status, _) = patch_session(&ctx, &id, r#"{"resuming":true,"timeout":0}"#).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    // WT-24a: metadata-only patch does not make the session live.
-    let (status, json) = patch_session(&ctx, &id, r#"{"resuming":true}"#).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["resuming"], true);
+    for body in [r#"{"resuming":true}"#, r#"{"resuming":true,"timeout":0}"#] {
+        let (status, json) = patch_session(&ctx, &id, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(json["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("Session not found")));
+    }
     assert!(matches!(
         ctx.state.sessions.get(&id).map(|e| e.state),
         Some(lavalink_server::session_store::SessionState::Resumable { .. })
     ));
+    let (status, _) = ctx
+        .rest("GET", &format!("/v4/sessions/{id}/players"), "")
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let mut headers = auth_headers();
     headers.push(("Session-Id", &id));
@@ -880,10 +887,13 @@ async fn wt27_live_and_resumable_stats_rest_and_ws() {
     assert_eq!(header(&resp_headers, "session-resumed"), Some("true"));
     let ready = next_json(&mut ws).await;
     assert_eq!(ready["resumed"], true);
-    let ws_stats = next_json(&mut ws).await;
-    assert_eq!(ws_stats["op"], "stats");
-    assert_eq!(ws_stats["players"], 1);
-    assert_eq!(ws_stats["playingPlayers"], 1);
+    let update = next_json(&mut ws).await;
+    assert_eq!(update["op"], "playerUpdate");
+    assert_eq!(update["guildId"], "1");
+    // No immediate stats frame on resume (periodic 60 s schedule preserved).
+    assert!(next_message(&mut ws, Duration::from_millis(300))
+        .await
+        .is_none());
     let (_, stats) = ctx.rest("GET", "/v4/stats", "").await;
     assert_eq!(stats["players"], 1);
     assert_eq!(stats["playingPlayers"], 1);
@@ -958,5 +968,231 @@ async fn cross_session_event_isolation() {
     assert!(a_update, "A did not receive its own playerUpdate");
     let _ = ws_a.close(None).await;
     let _ = ws_b.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt29_rest_access_is_live_only() {
+    let ctx = start().await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let players_path = format!("/v4/sessions/{id}/players");
+    let player_path = format!("/v4/sessions/{id}/players/1");
+    // Live access succeeds.
+    let (status, _) = ctx.rest("GET", &players_path, "").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = ctx.rest("PATCH", &player_path, r#"{"volume":50}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = ctx.rest("GET", &player_path, "").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = patch_session(&ctx, &id, r#"{"resuming":true,"timeout":60}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let _ = ws.close(None).await;
+    wait_until(|| {
+        ctx.state.sessions.get(&id).is_some_and(|e| {
+            matches!(
+                e.state,
+                lavalink_server::session_store::SessionState::Resumable { .. }
+            )
+        })
+    })
+    .await;
+
+    async fn assert_rest_404(ctx: &Ctx, id: &str) {
+        let players_path = format!("/v4/sessions/{id}/players");
+        let player_path = format!("/v4/sessions/{id}/players/1");
+        let calls = [
+            ("GET", players_path.as_str(), ""),
+            ("GET", player_path.as_str(), ""),
+            ("PATCH", player_path.as_str(), r#"{"volume":10}"#),
+            ("DELETE", player_path.as_str(), ""),
+            ("PATCH", &format!("/v4/sessions/{id}"), r#"{"timeout":10}"#),
+        ];
+        for (method, path, body) in calls {
+            let (status, json) = ctx.rest(method, path, body).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
+            assert!(json["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("Session not found")));
+        }
+    }
+
+    assert_rest_404(&ctx, &id).await;
+    // Claimed sessions are also invisible to REST.
+    assert!(ctx.state.sessions.reserve_resume(&id, 9001));
+    assert_rest_404(&ctx, &id).await;
+    assert!(ctx.state.sessions.rollback_resume(&id, 9001));
+
+    let mut headers = auth_headers();
+    headers.push(("Session-Id", &id));
+    let (mut ws, resp_headers, ready) = open_ready(&ctx, &headers).await;
+    assert_eq!(header(&resp_headers, "session-resumed"), Some("true"));
+    assert_eq!(ready["resumed"], true);
+    let (status, _) = ctx.rest("GET", &players_path, "").await;
+    assert_eq!(status, StatusCode::OK);
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt30_rest_filter_update_trackless_emits_player_update() {
+    let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let stats = next_json(&mut ws).await;
+    assert_eq!(stats["op"], "stats");
+    let (status, player) = ctx
+        .rest(
+            "PATCH",
+            &format!("/v4/sessions/{id}/players/5"),
+            r#"{"filters":{"volume":0.5}}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(player["track"].is_null());
+    let update = next_json(&mut ws).await;
+    assert_eq!(update["op"], "playerUpdate");
+    assert_eq!(update["guildId"], "5");
+    assert_eq!(update["state"]["position"], 0);
+    assert_eq!(update["state"]["connected"], false);
+    assert_eq!(update["state"]["ping"], -1);
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt30_rest_position_update_emits_player_update_only_with_track() {
+    let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let _ = next_json(&mut ws).await; // stats
+    assert!(ctx.state.sessions.seed_player_track(&id, 7, track(0)));
+    let (status, player) = ctx
+        .rest(
+            "PATCH",
+            &format!("/v4/sessions/{id}/players/7"),
+            r#"{"position":5000}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(player["state"]["position"], 5000);
+    let mut saw = false;
+    for _ in 0..4 {
+        let frame = next_json(&mut ws).await;
+        if frame["op"] == "playerUpdate"
+            && frame["guildId"] == "7"
+            && frame["state"]["position"] == 5000
+        {
+            saw = true;
+            break;
+        }
+    }
+    assert!(saw, "REST position update did not emit playerUpdate");
+
+    // Trackless player: position mutation is accepted but emits no event.
+    let (status, player) = ctx
+        .rest(
+            "PATCH",
+            &format!("/v4/sessions/{id}/players/8"),
+            r#"{"position":1234}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(player["state"]["position"], 0);
+    assert!(next_message(&mut ws, Duration::from_millis(250))
+        .await
+        .is_none());
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt31_resume_emits_all_retained_players_without_immediate_stats() {
+    let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let _ = next_json(&mut ws).await; // stats
+    assert!(ctx.state.sessions.seed_player_track(&id, 1, track(111)));
+    assert!(ctx.state.sessions.seed_player_track(&id, 3, track(333)));
+    let (status, _) = ctx
+        .rest(
+            "PATCH",
+            &format!("/v4/sessions/{id}/players/2"),
+            r#"{"volume":50}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = patch_session(&ctx, &id, r#"{"resuming":true,"timeout":60}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let _ = ws.close(None).await;
+    wait_until(|| {
+        ctx.state.sessions.get(&id).is_some_and(|e| {
+            matches!(
+                e.state,
+                lavalink_server::session_store::SessionState::Resumable { .. }
+            )
+        })
+    })
+    .await;
+
+    let mut headers = auth_headers();
+    headers.push(("Session-Id", &id));
+    let (mut ws, resp_headers, ready) = open_ready(&ctx, &headers).await;
+    assert_eq!(header(&resp_headers, "session-resumed"), Some("true"));
+    assert_eq!(ready["resumed"], true);
+    assert_eq!(ready["sessionId"], id.as_str());
+    for (guild, position) in [("1", 111), ("2", 0), ("3", 333)] {
+        let frame = next_json(&mut ws).await;
+        assert_eq!(frame["op"], "playerUpdate");
+        assert_eq!(frame["guildId"], guild);
+        assert_eq!(frame["state"]["position"], position);
+    }
+    // No immediate stats frame (and no duplicate ticker round) on resume.
+    assert!(next_message(&mut ws, Duration::from_millis(350))
+        .await
+        .is_none());
+
+    // WT-32 integration: REST event after resume reaches the new owner only.
+    let (status, _) = ctx
+        .rest(
+            "PATCH",
+            &format!("/v4/sessions/{id}/players/4"),
+            r#"{"filters":{"volume":0.25}}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let update = next_json(&mut ws).await;
+    assert_eq!(update["op"], "playerUpdate");
+    assert_eq!(update["guildId"], "4");
+    assert_eq!(update["state"]["position"], 0);
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt31_resume_without_players_sends_only_ready() {
+    let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let (status, _) = patch_session(&ctx, &id, r#"{"resuming":true,"timeout":60}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let _ = ws.close(None).await;
+    wait_until(|| {
+        ctx.state.sessions.get(&id).is_some_and(|e| {
+            matches!(
+                e.state,
+                lavalink_server::session_store::SessionState::Resumable { .. }
+            )
+        })
+    })
+    .await;
+    let mut headers = auth_headers();
+    headers.push(("Session-Id", &id));
+    let (mut ws, _, ready) = open_ready(&ctx, &headers).await;
+    assert_eq!(ready["resumed"], true);
+    assert!(next_message(&mut ws, Duration::from_millis(350))
+        .await
+        .is_none());
+    let _ = ws.close(None).await;
     ctx.stop().await;
 }

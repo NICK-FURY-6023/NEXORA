@@ -18,7 +18,7 @@ use axum::{
     http::{header::HeaderName, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
-use lavalink_protocol::stats::Stats;
+use lavalink_protocol::{player::Player, stats::Stats};
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
@@ -34,7 +34,7 @@ const CLIENT_NAME: HeaderName = HeaderName::from_static("client-name");
 const SESSION_RESUMED: HeaderName = HeaderName::from_static("session-resumed");
 
 /// Overflow/backpressure close code (Rust hardening choice, not 4.3.0 parity).
-const CLOSE_POLICY: u16 = 1008;
+pub(crate) const CLOSE_POLICY: u16 = 1008;
 const CLOSE_BINARY_UNSUPPORTED: u16 = 1003;
 const CLOSE_GOING_AWAY: u16 = 1001;
 const CLOSE_INTERNAL: u16 = 1011;
@@ -168,16 +168,12 @@ struct ClaimGuard {
 }
 
 impl ClaimGuard {
-    fn commit(&mut self) -> bool {
-        let ok = self
-            .state
-            .sessions
-            .commit_resume(&self.id, self.conn)
-            .is_some();
-        if ok {
+    fn commit(&mut self) -> Option<Vec<Player>> {
+        let players = self.state.sessions.commit_resume(&self.id, self.conn);
+        if players.is_some() {
             self.armed = false;
         }
-        ok
+        players
     }
 }
 
@@ -189,20 +185,30 @@ impl Drop for ClaimGuard {
     }
 }
 
-fn enqueue(
+pub(crate) fn enqueue(
     tx: &mpsc::Sender<String>,
     queued_bytes: &AtomicUsize,
     limit_bytes: usize,
     frame: String,
 ) -> bool {
     let len = frame.len();
-    let current = queued_bytes.load(Ordering::Relaxed);
-    if current.saturating_add(len) > limit_bytes {
-        return false;
+    loop {
+        let current = queued_bytes.load(Ordering::Acquire);
+        let Some(next) = current.checked_add(len) else {
+            return false;
+        };
+        if next > limit_bytes {
+            return false;
+        }
+        if queued_bytes
+            .compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            break;
+        }
     }
-    queued_bytes.fetch_add(len, Ordering::Relaxed);
     if tx.try_send(frame).is_err() {
-        queued_bytes.fetch_sub(len, Ordering::Relaxed);
+        queued_bytes.fetch_sub(len, Ordering::AcqRel);
         return false;
     }
     true
@@ -226,7 +232,7 @@ fn ready_frame(session_id: &str, resumed: bool) -> Option<String> {
     .ok()
 }
 
-fn player_update_frame(guild_id: u64, position: u64) -> Option<String> {
+pub(crate) fn player_update_frame(guild_id: u64, position: u64) -> Option<String> {
     let time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_millis() as u64)
@@ -273,16 +279,20 @@ async fn run_connection(
         return;
     };
 
-    let (session_id, resumed) = match claimed.as_mut() {
-        Some((id, guard)) => {
-            if !guard.commit() {
+    let (session_id, resumed, retained_players) = match claimed.as_mut() {
+        Some((id, guard)) => match guard.commit() {
+            Some(players) => (id.clone(), true, Some(players)),
+            None => {
                 // Header already said resumed=true; never emit a diverging ready.
                 send_close(&mut socket, slow, CLOSE_INTERNAL).await;
                 return;
             }
-            (id.clone(), true)
-        }
-        None => (state.sessions.create(user_id, client_name, conn), false),
+        },
+        None => (
+            state.sessions.create(user_id, client_name, conn),
+            false,
+            None,
+        ),
     };
     let _ = &requested_session;
 
@@ -291,15 +301,51 @@ async fn run_connection(
     let queued_bytes = Arc::new(AtomicUsize::new(0));
     let (close_tx, mut close_rx) = watch::channel::<Option<u16>>(None);
 
-    // F-06: ready is enqueued first, then the immediate stats frame, before
-    // any ticker task is spawned.
-    let initial_ok = ready_frame(&session_id, resumed)
-        .is_some_and(|frame| enqueue(&tx, &queued_bytes, ws_config.writer_queue_bytes, frame))
-        && stats_frame(&state)
-            .is_some_and(|frame| enqueue(&tx, &queued_bytes, ws_config.writer_queue_bytes, frame));
+    // New sessions: ready then immediate stats. Resumed sessions: ready, the
+    // replay queue (empty in Slice 3), then one update per retained player
+    // (trackless included), with no immediate stats frame.
+    let initial_frames: Option<Vec<String>> = match &retained_players {
+        Some(players) => {
+            let mut frames = Vec::with_capacity(players.len() + 1);
+            let ready = ready_frame(&session_id, true);
+            let updates: Option<Vec<String>> =
+                players
+                    .iter()
+                    .map(|player| {
+                        player.guild_id.parse::<u64>().ok().and_then(|guild_id| {
+                            player_update_frame(guild_id, player.state.position)
+                        })
+                    })
+                    .collect();
+            match (ready, updates) {
+                (Some(ready), Some(updates)) => {
+                    frames.push(ready);
+                    frames.extend(updates);
+                    Some(frames)
+                }
+                _ => None,
+            }
+        }
+        None => ready_frame(&session_id, false)
+            .zip(stats_frame(&state))
+            .map(|(ready, stats)| vec![ready, stats]),
+    };
+    let initial_ok = initial_frames.is_some_and(|frames| {
+        frames
+            .into_iter()
+            .all(|frame| enqueue(&tx, &queued_bytes, ws_config.writer_queue_bytes, frame))
+    });
 
     let mut tasks = Vec::new();
     if initial_ok {
+        state.events.register(
+            &session_id,
+            conn,
+            tx.clone(),
+            queued_bytes.clone(),
+            ws_config.writer_queue_bytes,
+            close_tx.clone(),
+        );
         // Stats ticker: immediate frame already queued, then every 60 s.
         let stats_state = state.clone();
         let stats_tx = tx.clone();
@@ -330,6 +376,10 @@ async fn run_connection(
         let interval_secs = state.config.player_update_interval_secs.max(1);
         tasks.push(tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(interval_secs));
+            if resumed {
+                // Retained-player updates were already sent as initial frames.
+                interval.tick().await;
+            }
             loop {
                 interval.tick().await;
                 if !player_state
@@ -432,6 +482,7 @@ async fn run_connection(
     for task in tasks {
         task.abort();
     }
+    state.events.unregister(&session_id, conn);
     drop(tx);
     if close_code != 0 {
         send_close(&mut socket, slow, close_code).await;
@@ -451,6 +502,112 @@ mod tests {
         assert!(enqueue(&tx, &bytes, 1024, "bb".into()));
         assert!(!enqueue(&tx, &bytes, 1024, "cc".into()));
         assert_eq!(bytes.load(Ordering::Relaxed), 4);
+    }
+
+    fn test_state() -> Arc<AppState> {
+        Arc::new(AppState::new(lavalink_config::Config {
+            bind_addr: "127.0.0.1:0".parse().expect("addr"),
+            password: "p".to_owned(),
+            all_sources_disabled: true,
+            player_update_interval_secs: 5,
+            connect_timeout_ms: 3000,
+            filters: Vec::new(),
+            ws: lavalink_config::WsConfig::default(),
+        }))
+    }
+
+    #[test]
+    fn claim_guard_drop_restores_resumable_and_failed_commit_does_not_go_live() {
+        let state = test_state();
+        assert!(state.sessions.create_with_id("s", 1, None, true, 60));
+        assert!(state.sessions.detach("s", 0));
+        assert!(state.sessions.reserve_resume("s", 5));
+        {
+            let _guard = ClaimGuard {
+                state: state.clone(),
+                id: "s".to_owned(),
+                conn: 5,
+                armed: true,
+            };
+            assert_eq!(
+                state.sessions.get("s").map(|e| e.state),
+                Some(crate::session_store::SessionState::Claimed { connection: 5 })
+            );
+        }
+        assert!(matches!(
+            state.sessions.get("s").map(|e| e.state),
+            Some(crate::session_store::SessionState::Resumable { .. })
+        ));
+
+        // Claim lapse before commit: commit returns None and guard drop is safe.
+        assert!(state.sessions.reserve_resume("s", 6));
+        let mut guard = ClaimGuard {
+            state: state.clone(),
+            id: "s".to_owned(),
+            conn: 6,
+            armed: true,
+        };
+        assert!(state.sessions.lapse_claim("s", 6));
+        assert!(guard.commit().is_none());
+        drop(guard);
+        assert!(matches!(
+            state.sessions.get("s").map(|e| e.state),
+            Some(crate::session_store::SessionState::Resumable { .. })
+        ));
+        assert!(!state.sessions.is_live_owned_by("s", 6));
+    }
+
+    #[test]
+    fn claim_guard_commit_returns_player_snapshot() {
+        let state = test_state();
+        assert!(state.sessions.create_with_id("s", 1, None, true, 60));
+        assert!(state.sessions.detach("s", 0));
+        assert!(state.sessions.reserve_resume("s", 5));
+        let mut guard = ClaimGuard {
+            state: state.clone(),
+            id: "s".to_owned(),
+            conn: 5,
+            armed: true,
+        };
+        let players = guard.commit().expect("commit");
+        assert!(players.is_empty());
+        drop(guard);
+        assert!(state.sessions.is_live_owned_by("s", 5));
+        assert!(!state.sessions.reserve_resume("s", 9));
+    }
+
+    #[test]
+    fn enqueue_byte_budget_is_atomic_under_concurrency() {
+        let (tx, mut rx) = mpsc::channel(64);
+        let bytes = Arc::new(AtomicUsize::new(0));
+        let barrier = Arc::new(std::sync::Barrier::new(8));
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let tx = tx.clone();
+            let bytes = bytes.clone();
+            let barrier = barrier.clone();
+            handles.push(std::thread::spawn(move || {
+                barrier.wait();
+                let mut wins = 0;
+                for _ in 0..4 {
+                    if enqueue(&tx, &bytes, 100, "0123456789".to_owned()) {
+                        wins += 1;
+                    }
+                }
+                wins
+            }));
+        }
+        let wins: usize = handles
+            .into_iter()
+            .map(|handle| handle.join().expect("thread"))
+            .sum();
+        assert_eq!(wins, 10);
+        assert_eq!(bytes.load(Ordering::Acquire), 100);
+        let mut received = 0;
+        while rx.try_recv().is_ok() {
+            received += 1;
+        }
+        assert_eq!(received, 10);
     }
 
     #[test]

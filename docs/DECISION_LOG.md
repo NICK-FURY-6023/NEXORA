@@ -561,3 +561,27 @@ are open. No Rust source, Cargo file, test, oracle or evidence change was made.
 - Server sends 30 s WebSocket Ping frames (liveness); idle disconnect timeout
   is disabled (`idle_timeout_secs = 0`).
 - Binary inbound frame closes 1003; non-numeric User-Id closes 1011.
+
+## Slice 3 defect-correction decisions (2026-12-17, within approved bounds)
+
+- REST session/player resolver requires `SessionState::Live`; `Resumable` and
+  `Claimed` return 404 `Session not found` (4.3.0 `socketContext`).
+- Live event dispatch uses a per-session sender registry keyed by connection
+  id; registration happens after initial frames, unregistration is
+  owner-guarded, and dispatch verifies live ownership before enqueueing through
+  the same bounded writer/byte budget (overflow closes 1008).
+- REST position emits `playerUpdate` only when no encodedTrack/identifier is
+  present and the player has a track; filters always emit (trackless included);
+  no event while the session is paused/resumable/claimed.
+- Resume initial frames: `ready(true)`, empty replay queue, one `playerUpdate`
+  per retained player sorted by guild (trackless position 0); no immediate
+  stats; existing 60 s stats and `player_update_interval_secs` cadences kept.
+- Config ranges added for all WS and top-level numeric env vars; zero rejected
+  for active limits, allowed for inert replay/idle settings; frame size must
+  not exceed message size.
+- Auth-failure map prunes expired entries each check and is capped at 1024 IPs;
+  unseen IPs fail closed (429) when full.
+- Writer queued-byte accounting uses a CAS loop before `try_send` with
+  rollback on send failure.
+- Session ID generator unchanged pending approval of an OS-backed CSPRNG
+  (`getrandom` proposed); no dependency or Cargo file changed.

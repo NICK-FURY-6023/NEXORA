@@ -262,11 +262,11 @@ fires. This holds for both a live and a paused session.
   (SOURCE: frames are only logged; RUNTIME: W06 no close within the capture
   window).
 - Binary frames, ping/pong, fragmented control handling and maximum payload
-  size: **UNRESOLVED** (transport-level, not captured; the reference
-  implements only `handleTextMessage`). Do not claim the reader "ignores
-  binary" as 4.3.0 behavior, and do not assert any close code for these
-  frames. An explicit Rust transport policy is proposed in § "Resource
-  policy" and remains subject to human approval.
+  size are transport-level and not captured from 4.3.0 (the reference
+  implements only `handleTextMessage`). **Deliberate Rust hardening** (not
+  4.3.0 parity): inbound binary closes 1003; client Ping/Pong are ignored; the
+  server sends a 30 s Ping; payload limits are enforced by axum/tungstenite
+  (64 KiB message / 16 KiB frame defaults).
 
 ## Concurrency and ordering
 
@@ -274,12 +274,20 @@ fires. This holds for both a live and a paused session.
   from any task and let the writer own the socket. The writer channel is
   **bounded** (F-10); overflow closes the connection instead of growing
   memory.
-- `ready` is always the first frame of a connection and `stats` follows
-  immediately. Enforced by construction: `ready` is enqueued before the stats
-  ticker/player-update tickers are started, and the writer is FIFO (F-06).
-  Beyond that, ordering between independently produced frames is
-  timing-dependent: **assert presence, not a fixed order**
-  (`COMPATIBILITY_EXCEPTIONS` #10).
+- New sessions: `ready(false)` is first, then immediate `stats`. Resumed
+  sessions: `ready(true)`, the replay queue if populated (empty in Slice 3),
+  then one `playerUpdate` per retained player (trackless included); there is
+  no immediate `stats` frame on resume. Periodic `stats` stays on its
+  existing 60 s schedule. Enforced by construction: initial frames are
+  enqueued before tickers start and the writer is FIFO. Ordering between
+  independently produced frames after the initial burst is timing-dependent:
+  **assert presence, not a fixed order** (`COMPATIBILITY_EXCEPTIONS` #10).
+- REST resolves live sessions only (`socketContext` in 4.3.0): session/player
+  reads and mutations return 404 for `Resumable` and `Claimed` sessions.
+- REST position updates on tracked players and REST filter updates (including
+  trackless players) dispatch a bounded `playerUpdate` through the live
+  session's single writer; paused/resumable sessions have no sender and
+  receive no live events.
 - A session is owned by at most one live connection at a time. Ownership is
   assigned by the atomic resume claim (pre-upgrade reservation), which also
   determines the `session-resumed` header; a second simultaneous resume
@@ -290,29 +298,33 @@ fires. This holds for both a live and a paused session.
 - Session expiry is generation-checked so a timer armed before a resume cannot
   delete the resumed session.
 - REST `PATCH /v4/sessions/{id}` never changes lifecycle state, ownership, or
-  expiry timers; while live it changes the resumable flag/timeout for the next
-  close; while paused it changes only the metadata for the next close/resume
-  (F-01).
+  expiry timers; it resolves live sessions only (404 while `Resumable` or
+  `Claimed`), and while live changes the resumable flag/timeout for the next
+  close (F-01; reconciled with 4.3.0 `socketContext`).
 
-## Resource policy — PROPOSED HARDENING, not 4.3.0 behavior (F-10)
+## Resource policy — APPROVED HARDENING, not 4.3.0 behavior (F-10)
 
 The reference has no application-level limits in the reviewed source; the
-following are Rust hardening decisions and **require human approval**. They
-must not be documented or tested as compatibility claims. Exact reference
-behaviour (if any transport defaults apply) is **NEEDS EVIDENCE**.
+following are approved Rust hardening decisions and must not be documented or
+tested as compatibility claims.
 
-| Control | Proposed value | On exceed |
+| Control | Implemented value | On exceed |
 |---|---|---|
-| Writer channel | bounded `mpsc`, capacity 256 frames | close the connection (log; defined close code chosen at implementation approval) and drop the writer |
-| Slow client | writer send deadline (`tokio::time::timeout` per send, proposed 10 s) | close the connection; reader and tickers stop |
-| Max connections | 4096, configurable | reject new handshake before upgrade (503) or close after upgrade — decision required |
-| Max message size | 64 KiB (axum/tungstenite setting) | transport close; code is a Rust choice, not captured |
-| Max frame size | 16 KiB | same |
-| Inbound idle timeout | **none** — inbound frames are not expected; an idle-read timeout would kill normal clients (reference has none) | n/a |
-| Auth failure rate limit | per-source token bucket, proposed 10 failures/minute | 429 before upgrade; deployment hardening, not reference behavior |
-| Replay queue | bounded, capacity 128, drop-oldest + log if exceeded | Slice 3 queues no track events, so this only bounds future use |
+| Writer channel | bounded `mpsc`, 256 frames / 1 MiB queued bytes (atomic accounting) | close 1008 |
+| Slow client | writer send deadline 10 s | close the connection; reader and tickers stop |
+| Max connections | 256, configurable (`LAVALINK_WS_MAX_CONNECTIONS`) | reject before upgrade with 503 |
+| Max message size | 64 KiB | transport close |
+| Max frame size | 16 KiB | transport close |
+| Ping / binary | server Ping every 30 s; inbound binary closes 1003 | deliberate Rust hardening |
+| Inbound idle timeout | **none / configured-but-inactive** (`idle_timeout_secs`, default 0) | n/a |
+| Auth failure rate limit | 10 failures per 300 s per source IP; expired entries pruned; map bounded to 1024 IPs (fail-closed when full) | 429 before upgrade |
+| Replay queue | configured-but-inactive (128 events / 1 MiB; no event producer in Slice 3) | n/a |
 | Claim-lapse (reservation) | 10 s | uncommitted pre-upgrade reservation rolls back to Resumable |
 | Task cleanup | writer, reader, stats ticker, player-update ticker all stop on detach/shutdown; store entry removed or paused | covered by WT-20/WT-25 |
+
+Environment values for all `LAVALINK_WS_*` and top-level `LAVALINK_*`
+numeric variables are range-validated at startup; zero/extreme values that
+would disable or overflow active limits are rejected.
 
 ## Explicitly out of scope for Slice 3
 

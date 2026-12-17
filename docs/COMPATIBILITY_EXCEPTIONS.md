@@ -432,12 +432,14 @@ noted.
   connection that no longer owns the session is a no-op. The reference's
   `afterConnectionClosed` has no such guard; whether the race is reachable in
   the reference is NEEDS EVIDENCE. Rust keeps the guard as hardening.
-- **Resource bounds (F-10) are PROPOSED HARDENING, not reference behavior:**
-  bounded writer channel (256), slow-client send deadline (10 s), max
-  connections (4096), max message (64 KiB), max frame (16 KiB), no inbound
-  idle timeout, auth rate limit (10 failures/min), replay queue (128), claim
-  lapse (10 s). Values require human approval; none are claimed as
-  Lavalink 4.3.0 limits.
+- **Resource bounds (F-10) are APPROVED HARDENING, not reference behavior:**
+  bounded writer channel (256 messages / 1 MiB, atomic byte accounting),
+  slow-client send deadline (10 s), max connections (256), max message
+  (64 KiB), max frame (16 KiB), inbound idle timeout configured-but-inactive
+  (0 = disabled), auth rate limit (10 failures per 300 s, pruned, bounded to
+  1024 IPs), replay queue configured-but-inactive (128 events / 1 MiB; no
+  producer), claim lapse (10 s). Server Ping every 30 s and binary frame close
+  1003 are deliberate hardening. None are claimed as Lavalink 4.3.0 limits.
 
 ## Summary of decisions
 
@@ -466,3 +468,24 @@ noted.
   1 MiB queue, 10 s slow-client, 10 auth failures / 300 s, 10 s claim lapse,
   128 events / 1 MiB replay budget configured but unused).
 - Claim failure after 101 closes 1011 with no ready frame.
+
+### Slice 3 defect-correction milestone (2026-12-17)
+
+- DEF-01 fixed: all REST session/player reads and mutations resolve live
+  sessions only and return 404 for `Resumable` and `Claimed` sessions (matches
+  4.3.0 `socketContext`); WS resume access unchanged.
+- DEF-02 fixed: bounded per-live-session event dispatch registered on the
+  single writer; REST `position` (tracked players only) and `filters`
+  (trackless included) emit `playerUpdate`; resume emits `playerUpdate` for
+  every retained player including trackless; stale connection senders are
+  rejected by connection-id ownership checks.
+- DEF-03 fixed: new-session frames are `ready(false)` then `stats`; resumed
+  frames are `ready(true)`, empty replay queue, retained-player updates, with
+  no immediate `stats`. Existing 60 s periodic stats schedule unchanged.
+- DEF-06 fixed: docs corrected to 256 connections / 10 auth failures per
+  300 s; 30 s Ping and binary close 1003 documented as deliberate hardening;
+  replay queue and idle timeout marked configured-but-inactive; auth-failure
+  entries pruned with a 1024-IP cap (fail closed); env config range-validated;
+  writer queued-byte accounting made atomic; boundary tests added.
+- DEF-07 open: session IDs remain the non-cryptographic LCG pending approval
+  for an OS-backed CSPRNG dependency (`getrandom`); no Cargo file changed.

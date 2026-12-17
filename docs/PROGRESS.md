@@ -300,3 +300,19 @@ no dependency change, no oracle run, no commit.
   producer; `idle_timeout_secs` inactive; auth-failure map not pruned (bounded
   per-IP window entries); reserve does not bump generation; `create` retry loop
   is effectively unbounded; ping frames (30 s) are an intentional addition.
+
+- Slice 3 defect-correction milestone (2026-12-17): DEF-01/02/03/06 fixed —
+  REST session/player resolver is live-only (404 for Resumable/Claimed);
+  bounded per-live-session event dispatch sends REST position (tracked only)
+  and filter (trackless included) `playerUpdate` through the single writer;
+  resume sends `ready(true)`, retained-player updates (trackless included),
+  and no immediate stats while preserving the 60 s periodic schedule; stale
+  senders rejected; config env ranges validated; auth-failure map pruned and
+  capped at 1024 IPs; queued-byte accounting atomic; docs corrected (256
+  connections, 10 failures/300 s, 30 s Ping and binary 1003 deliberate
+  hardening, replay queue/idle timeout configured-but-inactive).
+- Tests: 105 passed, 0 failed (config 2, server unit 10, `websocket_store` 8,
+  `websocket_slice3` 28, `session_player` 29, `rest_compat` 18, `api_parity`
+  10); `cargo fmt --check`, clippy `-D warnings`, build pass. DEF-07 open:
+  LCG session IDs unchanged pending approval of an OS-backed CSPRNG
+  dependency; no Cargo file changed.

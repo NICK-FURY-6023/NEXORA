@@ -238,6 +238,20 @@ struct SessionInner {
     disabled_filters: Vec<String>,
 }
 
+fn live_session_mut<'a>(
+    sessions: &'a mut HashMap<String, SessionEntry>,
+    id: &str,
+    path: &str,
+) -> Result<&'a mut SessionEntry, ApiError> {
+    let session = sessions
+        .get_mut(id)
+        .ok_or_else(|| ApiError::not_found("Session not found", path))?;
+    if !matches!(session.state, SessionState::Live { .. }) {
+        return Err(ApiError::not_found("Session not found", path));
+    }
+    Ok(session)
+}
+
 impl SessionStore {
     pub fn new(enabled_filters: Vec<String>) -> Self {
         Self::new_with_claim_lapse(enabled_filters, DEFAULT_CLAIM_LAPSE_MS)
@@ -370,9 +384,7 @@ impl SessionStore {
         path: &str,
     ) -> Result<Session, ApiError> {
         let mut sessions = self.sessions();
-        let session = sessions
-            .get_mut(id)
-            .ok_or_else(|| ApiError::not_found("Session not found", path))?;
+        let session = live_session_mut(&mut sessions, id, path)?;
 
         if let Some(resuming) = resuming {
             session.resumable = resuming;
@@ -600,9 +612,7 @@ impl SessionStore {
 
     pub fn get_players(&self, session_id: &str, path: &str) -> Result<Vec<Player>, ApiError> {
         let mut sessions = self.sessions();
-        let Some(session) = sessions.get_mut(session_id) else {
-            return Err(ApiError::not_found("Session not found", path));
-        };
+        let session = live_session_mut(&mut sessions, session_id, path)?;
 
         let mut players: Vec<PlayerData> = session.players.values().cloned().collect();
         players.sort_by_key(|player| player.guild_id);
@@ -624,9 +634,7 @@ impl SessionStore {
         path: &str,
     ) -> Result<Player, ApiError> {
         let mut sessions = self.sessions();
-        let session = sessions
-            .get_mut(session_id)
-            .ok_or_else(|| ApiError::not_found("Session not found", path))?;
+        let session = live_session_mut(&mut sessions, session_id, path)?;
         let player = session
             .players
             .get(&guild_id)
@@ -658,9 +666,7 @@ impl SessionStore {
         // The reference resolves the session before validating the body; an
         // unknown session returns 404 even when the payload is invalid.
         let mut sessions = self.sessions();
-        let session = sessions
-            .get_mut(session_id)
-            .ok_or_else(|| ApiError::not_found("Session not found", path))?;
+        let session = live_session_mut(&mut sessions, session_id, path)?;
 
         if track_object.is_some()
             && (update.encoded_track.is_present() || update.identifier.is_present())
@@ -785,9 +791,7 @@ impl SessionStore {
         path: &str,
     ) -> Result<bool, ApiError> {
         let mut sessions = self.sessions();
-        let Some(session) = sessions.get_mut(session_id) else {
-            return Err(ApiError::not_found("Session not found", path));
-        };
+        let session = live_session_mut(&mut sessions, session_id, path)?;
         let removed = session.players.remove(&guild_id).is_some();
         session.media_connections.remove(&guild_id);
         Ok(removed)

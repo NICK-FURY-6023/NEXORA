@@ -177,12 +177,16 @@ async fn session_patch_combined_body_is_source_partial() {
         .await;
     assert_error(&reply, 400, "Timeout must be greater than 0");
 
-    // Source order assigns resumable before validating timeout; this 400 leaves
-    // the session resumable. A non-resumable pause would destroy it, so a
-    // successful pause proves the partial mutation is source-derived, not FIX.
+    // Paused sessions are not REST-visible; 404 replaces the old metadata path.
     assert!(ctx.state.sessions.detach(&session, 0));
-    let reply = ctx.patch_session(&session, r#"{}"#).await;
-    assert_eq!(reply.0, StatusCode::OK);
+    let reply = ctx
+        .patch_session(&session, r#"{"resuming":true,"timeout":0}"#)
+        .await;
+    assert_error(&reply, 404, "Session not found");
+    assert!(matches!(
+        ctx.state.sessions.get(&session).map(|e| e.state),
+        Some(SessionState::Resumable { .. })
+    ));
 }
 
 #[tokio::test]
@@ -191,30 +195,31 @@ async fn session_resuming_false_while_paused_does_not_cancel_timer() {
     let session = ctx.create("s-session-no-cancel", true, 1);
     assert!(ctx.state.sessions.detach(&session, 0));
 
-    let (status, _, json) = ctx.patch_session(&session, r#"{"resuming":false}"#).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["resuming"], false);
-    assert_eq!(json["timeout"], 1);
+    let (status, _, _) = ctx.patch_session(&session, r#"{"resuming":false}"#).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(matches!(
+        ctx.state.sessions.get(&session).map(|e| e.state),
+        Some(SessionState::Resumable { .. })
+    ));
 
-    // Source-derived quirk: the flag is false but the Resumable state/timer
-    // remains, so the session still expires at the old deadline.
+    // The Resumable state/timer remains, so the session still expires.
     tokio::time::sleep(Duration::from_millis(1300)).await;
     let reply = ctx.patch_session(&session, r#"{}"#).await;
     assert_error(&reply, 404, "Session not found");
 }
 
 #[tokio::test]
-async fn session_patch_does_not_resurrect_resumable() {
+async fn session_patch_while_resumable_returns_404() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-session-resume", true, 30);
     assert!(ctx.state.sessions.detach(&session, 0));
 
+    // REST resolves live sessions only (reference socketContext).
     let (status, _, json) = ctx.patch_session(&session, r#"{"resuming":true}"#).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["resuming"], true);
-    assert_eq!(json["timeout"], 30);
-
-    // PATCH is metadata-only (F-01): state stays Resumable, not Live.
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(json["message"]
+        .as_str()
+        .is_some_and(|m| m.contains("Session not found")));
     let entry = ctx.state.sessions.get(&session).expect("session exists");
     assert!(matches!(entry.state, SessionState::Resumable { .. }));
 }
@@ -757,14 +762,15 @@ async fn session_patch_timeout_does_not_rearm_expiry() {
     let session = ctx.create("s-session-timeout-restart", true, 30);
     assert!(ctx.state.sessions.detach(&session, 0));
 
-    let (status, _, json) = ctx.patch_session(&session, r#"{"timeout":1}"#).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["timeout"], 1);
+    let (status, _, _) = ctx.patch_session(&session, r#"{"timeout":1}"#).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
-    // Metadata-only PATCH (F-01): the original 30 s timer still governs.
+    // The original 30 s timer still governs; a re-armed 1 s timer would have expired.
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    let (status, _, _) = ctx.patch_session(&session, r#"{}"#).await;
-    assert_eq!(status, StatusCode::OK);
+    assert!(matches!(
+        ctx.state.sessions.get(&session).map(|e| e.state),
+        Some(SessionState::Resumable { .. })
+    ));
 }
 
 #[tokio::test]

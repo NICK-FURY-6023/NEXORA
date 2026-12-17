@@ -201,7 +201,22 @@ pub async fn patch_player(
         .sessions
         .patch_player(&session_id, guild_id, &update, no_replace, &path)
     {
-        Ok(player) => Json(player).into_response(),
+        Ok(player) => {
+            // Reference emits after position (tracked players only) and after
+            // filters (trackless included); both go through the bounded live
+            // session sender.
+            if update.position.is_present()
+                && !update.encoded_track.is_present()
+                && !update.identifier.is_present()
+                && player.track.is_some()
+            {
+                state.dispatch_player_update(&session_id, guild_id, player.state.position);
+            }
+            if update.filters.is_present() {
+                state.dispatch_player_update(&session_id, guild_id, player.state.position);
+            }
+            Json(player).into_response()
+        }
         Err(error) => error_response(error),
     }
 }

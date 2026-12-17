@@ -57,8 +57,8 @@ approval before implementation. Contract: `WEBSOCKET_CONTRACT.md`; model:
 | WT-20 | graceful shutdown with seeded player | seed player with track; connect; trigger graceful shutdown | client observes close `1001`; REST players 404 after; store empty; no writer/ticker tasks remain; `1001` marked RUNTIME VERIFICATION REQUIRED (WT-20 evidence is a Rust test, not a reference capture) | SOURCE only; F-12 |
 | WT-21 | — **retired** (was: two sessions, stats 0/0) | — | replaced by WT-27; had no players and could not detect the paused-session over-report | F-02/F-09 |
 | WT-22 | REST PATCH timeout <= 0 | PATCH `{"timeout":0}` on live session | 400 `Timeout must be greater than 0` | Slice 2 regression only — not WS coverage |
-| WT-23 | PATCH timeout while resumable does not re-arm | (a) resumable session closed with `timeout:1`; wait 500 ms; `PATCH {"timeout":10}`; wait past the original 1 s deadline; reconnect -> `resumed:false`, new id. (b) store assertion after PATCH: state still `Resumable`, generation and original deadline unchanged | original timer fires; no re-arm; response still reports the new timeout value | F-01 |
-| WT-24 | PATCH resuming=true while resumable does not resurrect | (a) close resumably; `PATCH {"resuming":true}` while paused; reconnect before deadline -> `resumed:true`, same id, players intact (session was not made live by the PATCH). (b) `PATCH {"resuming":true,"timeout":0}` -> 400; session stays `Resumable` with original timer; reconnect still resumes | source assignment order preserved; no state change from PATCH | F-01 |
+| WT-23 | REST PATCH while resumable returns 404 without re-arming | close resumably with `timeout:1`; `PATCH {"timeout":10}` while paused -> 404 `Session not found`; wait past original 1 s deadline; reconnect -> `resumed:false`, new id. Store assertion: state stays `Resumable`, generation unchanged | REST live-only resolution; original timer fires | DEF-01 |
+| WT-24 | REST PATCH while resumable returns 404 and does not resurrect | close resumably; `PATCH {"resuming":true}` and combined `{"resuming":true,"timeout":0}` while paused -> 404; state stays `Resumable`; GET players -> 404; resume -> `resumed:true`, same id, player retained; live combined 400 source-order covered in `session_player` | REST live-only; no resurrection | DEF-01 |
 | WT-25 | deterministic stale/duplicate close | store-level with explicit conn ids: A live (conn 1); reserve+commit B (conn 2); `detach(id, 1)` | B stays `Live` owner 2; players intact; no resumable timer; subsequent `detach(id, 2)` behaves normally (pauses/removes per flag). Variants: stale close before B's reserve (claim fails, new session; A's close pauses A normally); stale close after B->C resume; duplicate `detach(id, 2)` twice -> second no-op. WS-level: A closes/paused, B resumes, then exercise the guard path through the store, not a fabricated wire close | F-03/F-08; reference reachability NEEDS EVIDENCE |
 | WT-26 | close-vs-resume atomicity / concurrent claims | (a) enumerate serial orders of `detach(A)`, `reserve_resume(B)`, `commit_resume(B)` and `expire`; assert exactly one defined outcome per order (A close wins -> Resumable and B claim false; B claim wins -> Live owner B and A detach no-op). (b) barrier-driven 2-thread stress (≥1000 rounds); assert never both "A paused" and "B live" for the same id, no duplicate/orphan session, reserve result matches final owner. WS-level variant covered by WT-17 | F-03/F-04 |
 | WT-27 | live/resumable REST and WS stats | seed player with track in live session; record REST `/v4/stats` and WS `stats` (1/1); PATCH resuming; close resumably; REST + WS stats -> 0/0 (paused session and its players excluded); resume; stats return 1/1 | both REST and WS use the live-only count; playingPlayers = track present and not player-paused, live only | F-02 |
@@ -91,3 +91,17 @@ approval before implementation. Contract: `WEBSOCKET_CONTRACT.md`; model:
 `cargo build --workspace`, `cargo test --workspace`, plus a manual 23335 smoke
 with a real WS client. All existing 59 tests must stay green. Store-level tests
 (WT-23b/25/26/27-store/28-unit) must run without the WS dev-dependency.
+
+## Defect-correction tests (2026-12-17)
+
+| ID | Requirement | Test anchors |
+|---|---|---|
+| WT-29 | REST Live vs Resumable vs Claimed access | `wt29_rest_access_is_live_only`, `wt23_wt24_rest_access_is_live_only`, `session_patch_while_resumable_returns_404` |
+| WT-30 | REST position/filter `playerUpdate` incl. trackless | `wt30_rest_filter_update_trackless_emits_player_update`, `wt30_rest_position_update_emits_player_update_only_with_track` |
+| WT-31 | Resume frames: ready, retained players incl. trackless, no immediate stats | `wt31_resume_emits_all_retained_players_without_immediate_stats`, `wt31_resume_without_players_sends_only_ready`, `wt10_wt15_resume_retains_players` |
+| WT-32 | Stale sender rejection after detach/resume | `event_registry_rejects_stale_sender_and_keeps_new_owner`, `dispatch_absent_for_resumable_and_claimed`, WT-31 dispatch-after-resume step |
+| WT-33 | Claim lapse / failed commit | `claim_guard_drop_restores_resumable_and_failed_commit_does_not_go_live`, `claim_guard_commit_returns_player_snapshot`, `rollback_and_claim_lapse_restore_resumable` |
+| WT-34 | Config zero/extreme validation | `defaults_and_zero_or_extreme_values`, `top_level_env_validation_rejects_zero_and_extreme` |
+| WT-35 | Auth-failure map pruning/cardinality | `auth_failures_prune_expired_and_bound_cardinality` |
+| WT-36 | Concurrent writer byte-budget | `enqueue_byte_budget_is_atomic_under_concurrency` |
+| WT-28 | Session ID shape/uniqueness (concurrency unchanged) | `wt06_new_session_ready_first_and_id_shape`, `wt28_session_id_shape_and_uniqueness` |

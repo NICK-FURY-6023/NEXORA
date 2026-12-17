@@ -4,7 +4,7 @@
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
-use lavalink_protocol::{Track, TrackInfo};
+use lavalink_protocol::{player::PlayerUpdate, Track, TrackInfo};
 use lavalink_server::session_store::{SessionState, SessionStore};
 
 fn track(position: u64) -> Track {
@@ -203,41 +203,79 @@ fn wt26_barrier_stress_close_vs_resume() {
 }
 
 #[test]
-fn wt23_wt24_patch_metadata_preserves_state_and_generation() {
+fn wt23_wt24_rest_access_is_live_only() {
     let store = SessionStore::new(vec![]);
     assert!(store.create_with_id("s23", 1, None, true, 60));
+    let path = "/v4/sessions/s23";
+    // Live: metadata-only patch succeeds and leaves the session Live.
+    let session = store
+        .patch_session_metadata("s23", Some(true), Some(10), path)
+        .expect("live patch");
+    assert!(session.resuming);
+    assert_eq!(session.timeout_secs, 10);
+    assert!(matches!(
+        state(&store, "s23"),
+        Some(SessionState::Live { .. })
+    ));
+    // Combined invalid body on Live: source order assigns resuming before 400.
+    assert!(store
+        .patch_session_metadata("s23", Some(true), Some(0), path)
+        .is_err());
+    assert_eq!(store.get("s23").map(|entry| entry.resumable), Some(true));
+
+    // Resumable and Claimed are invisible to every REST session/player method.
     assert!(store.detach("s23", 0));
     let Some(SessionState::Resumable { generation }) = state(&store, "s23") else {
         panic!("expected resumable");
     };
+    for (method, id) in [("get_players", 0u64), ("claimed", 1)] {
+        if method == "claimed" {
+            assert!(store.reserve_resume("s23", 77));
+        }
+        assert!(store
+            .patch_session_metadata("s23", Some(true), Some(20), path)
+            .is_err());
+        assert!(store.get_players("s23", path).is_err());
+        assert!(store.get_player("s23", 1, path).is_err());
+        assert!(store
+            .patch_player("s23", 1, &player_update_volume(10), false, path)
+            .is_err());
+        assert!(store.destroy_player("s23", 1, path).is_err());
+        assert_eq!(
+            store
+                .patch_session_metadata("s23", None, None, path)
+                .unwrap_err()
+                .status,
+            404
+        );
+        if id == 0 {
+            assert_eq!(
+                state(&store, "s23"),
+                Some(SessionState::Resumable { generation })
+            );
+            assert!(store.commit_resume("s23", 99).is_none());
+        } else {
+            assert_eq!(
+                state(&store, "s23"),
+                Some(SessionState::Claimed { connection: 77 })
+            );
+            assert!(store.rollback_resume("s23", 77));
+        }
+    }
+}
 
-    let path = "/v4/sessions/s23";
-    let session = store
-        .patch_session_metadata("s23", None, Some(10), path)
-        .expect("patch timeout");
-    assert_eq!(session.timeout_secs, 10);
-    assert_eq!(
-        state(&store, "s23"),
-        Some(SessionState::Resumable { generation })
-    );
-
-    let session = store
-        .patch_session_metadata("s23", Some(true), None, path)
-        .expect("patch resuming");
-    assert!(session.resuming);
-    assert_eq!(
-        state(&store, "s23"),
-        Some(SessionState::Resumable { generation })
-    );
-
-    // Combined invalid body: source order assigns resuming before timeout error.
-    assert!(store
-        .patch_session_metadata("s23", Some(true), Some(0), path)
-        .is_err());
-    assert_eq!(
-        state(&store, "s23"),
-        Some(SessionState::Resumable { generation })
-    );
+fn player_update_volume(volume: i32) -> PlayerUpdate {
+    PlayerUpdate {
+        encoded_track: lavalink_protocol::omissible::Omissible::Omitted,
+        identifier: lavalink_protocol::omissible::Omissible::Omitted,
+        track: lavalink_protocol::omissible::Omissible::Omitted,
+        position: lavalink_protocol::omissible::Omissible::Omitted,
+        end_time: lavalink_protocol::omissible::Omissible::Omitted,
+        volume: lavalink_protocol::omissible::Omissible::Present(volume),
+        paused: lavalink_protocol::omissible::Omissible::Omitted,
+        filters: lavalink_protocol::omissible::Omissible::Omitted,
+        voice: lavalink_protocol::omissible::Omissible::Omitted,
+    }
 }
 
 #[tokio::test]

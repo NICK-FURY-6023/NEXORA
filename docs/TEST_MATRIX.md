@@ -106,8 +106,8 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
 | WT-16 | **retired** — replaced by WT-25/WT-26 | F-08 |
 | WT-21 | **retired** — replaced by WT-27 | F-02/F-09 |
 | WT-22 | REST PATCH timeout <= 0 — Slice 2 regression, not WS coverage | — |
-| WT-23 | PATCH timeout while resumable does not re-arm expiry | F-01 |
-| WT-24 | PATCH resuming=true while resumable does not resurrect; combined 400 leaves session resumable | F-01 |
+| WT-23 | REST PATCH while resumable returns 404; original expiry timer not re-armed | DEF-01 |
+| WT-24 | REST PATCH while resumable returns 404; session stays resumable; resume retains players | DEF-01 |
 | WT-25 | deterministic stale/duplicate close is a no-op for a newer owner | F-03/F-08 |
 | WT-26 | close-vs-resume atomicity and concurrent claims (serial-order enumeration + barrier stress) | F-03/F-04 |
 | WT-27 | REST and WS stats count live sessions only; pause/resume transitions | F-02 |
@@ -131,3 +131,5 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
 - Deferred: valid codec, valid route planner address, voice/audio, plugins, concurrency/soak.
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace` pass (92 tests).
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.
+
+- Slice 3 defect-correction milestone (2026-12-17): DEF-01/02/03/06 fixed; WT-29 REST live-only access, WT-30 REST position/filter `playerUpdate` (trackless filters; tracked position only), WT-31 resume frames (ready, retained players incl. trackless, no immediate stats), WT-32 stale sender rejection, WT-33 claim lapse/failed commit, WT-34 config bounds, WT-35 auth map pruning/cardinality, WT-36 concurrent byte-budget; WT-28 format/concurrency unchanged. DEF-07 (CSPRNG) pending dependency approval; no Cargo file changed.
