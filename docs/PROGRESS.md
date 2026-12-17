@@ -316,3 +316,10 @@ no dependency change, no oracle run, no commit.
   10); `cargo fmt --check`, clippy `-D warnings`, build pass. DEF-07 open:
   LCG session IDs unchanged pending approval of an OS-backed CSPRNG
   dependency; no Cargo file changed.
+
+
+- Slice 3 follow-up (2026-12-17): DEF-04A/B fixed — REST resume timeout is
+  bounded to 86400 s (400 above) and expiry/claim-lapse timer tasks are
+  cancellable via abort handles, removing overflow panic and timer
+  accumulation; WT-37 covers the bound and timer cancellation. DEF-06F and
+  DEF-07 remain open. Control plane published under `engineering/`.

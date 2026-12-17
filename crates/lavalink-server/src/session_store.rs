@@ -13,6 +13,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use tokio::task::AbortHandle;
+
 use lavalink_config::DEFAULT_FILTERS;
 use lavalink_error::ApiError;
 use lavalink_protocol::{
@@ -27,6 +29,8 @@ const DEFAULT_SESSION_TIMEOUT_SECS: u64 = 60;
 const DEFAULT_VOLUME: i32 = 100;
 const DEFAULT_CLAIM_LAPSE_MS: u64 = 10_000;
 const SESSION_ID_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+/// Hardening bound: keeps REST timeout values within a safe timer range.
+pub const MAX_RESUME_TIMEOUT_SECS: u64 = 86_400;
 
 /// Monotonic connection id allocated at handshake entry, before the 101.
 pub type ConnId = u64;
@@ -112,6 +116,7 @@ pub struct SessionEntry {
     pub state: SessionState,
     pub players: HashMap<u64, PlayerData>,
     pub media_connections: HashSet<u64>,
+    timer: Option<AbortHandle>,
 }
 
 impl SessionEntry {
@@ -130,6 +135,7 @@ impl SessionEntry {
             state: SessionState::Live { owner },
             players: HashMap::new(),
             media_connections: HashSet::new(),
+            timer: None,
         }
     }
 }
@@ -286,26 +292,61 @@ impl SessionStore {
         self.inner.next_generation.fetch_add(1, Ordering::Relaxed) + 1
     }
 
-    fn arm_expiry(&self, id: &str, timeout_secs: u64, generation: u64) {
+    fn arm_expiry(&self, id: &str, timeout_secs: u64, generation: u64) -> Option<AbortHandle> {
         let owned_id = id.to_owned();
         let store = self.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
-                store.expire(&owned_id, generation);
-            });
-        }
+        let timeout = Duration::from_secs(timeout_secs.min(MAX_RESUME_TIMEOUT_SECS));
+        let handle = tokio::runtime::Handle::try_current().ok()?;
+        let task = handle.spawn(async move {
+            tokio::time::sleep(timeout).await;
+            store.expire(&owned_id, generation);
+        });
+        Some(task.abort_handle())
     }
 
-    fn arm_claim_lapse(&self, id: &str, conn: ConnId) {
+    fn arm_claim_lapse(&self, id: &str, conn: ConnId) -> Option<AbortHandle> {
         let owned_id = id.to_owned();
         let store = self.clone();
         let lapse = Duration::from_millis(self.inner.claim_lapse_ms);
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                tokio::time::sleep(lapse).await;
-                store.lapse_claim(&owned_id, conn);
-            });
+        let handle = tokio::runtime::Handle::try_current().ok()?;
+        let task = handle.spawn(async move {
+            tokio::time::sleep(lapse).await;
+            store.lapse_claim(&owned_id, conn);
+        });
+        Some(task.abort_handle())
+    }
+
+    fn install_expiry_timer(&self, id: &str, generation: u64, timer: Option<AbortHandle>) {
+        let mut sessions = self.sessions();
+        let Some(session) = sessions.get_mut(id) else {
+            if let Some(timer) = timer {
+                timer.abort();
+            }
+            return;
+        };
+        if matches!(session.state, SessionState::Resumable { generation: g } if g == generation) {
+            if let Some(old) = std::mem::replace(&mut session.timer, timer) {
+                old.abort();
+            }
+        } else if let Some(timer) = timer {
+            timer.abort();
+        }
+    }
+
+    fn install_claim_timer(&self, id: &str, conn: ConnId, timer: Option<AbortHandle>) {
+        let mut sessions = self.sessions();
+        let Some(session) = sessions.get_mut(id) else {
+            if let Some(timer) = timer {
+                timer.abort();
+            }
+            return;
+        };
+        if session.state == (SessionState::Claimed { connection: conn }) {
+            if let Some(old) = std::mem::replace(&mut session.timer, timer) {
+                old.abort();
+            }
+        } else if let Some(timer) = timer {
+            timer.abort();
         }
     }
 
@@ -396,6 +437,12 @@ impl SessionStore {
                     path,
                 ));
             }
+            if timeout as u64 > MAX_RESUME_TIMEOUT_SECS {
+                return Err(ApiError::bad_request(
+                    format!("Timeout must not exceed {MAX_RESUME_TIMEOUT_SECS} seconds"),
+                    path,
+                ));
+            }
             session.resume_timeout = timeout as u64;
         }
 
@@ -409,6 +456,7 @@ impl SessionStore {
     pub fn detach(&self, id: &str, conn: ConnId) -> bool {
         let mut arm = None;
         let mut acted = false;
+        let mut old_timer = None;
         {
             let mut sessions = self.sessions();
             let Some(session) = sessions.get_mut(id) else {
@@ -420,16 +468,21 @@ impl SessionStore {
                     if session.resumable {
                         let generation = self.next_generation();
                         session.state = SessionState::Resumable { generation };
+                        old_timer = session.timer.take();
                         arm = Some((session.resume_timeout, generation));
-                    } else {
-                        sessions.remove(id);
+                    } else if let Some(entry) = sessions.remove(id) {
+                        old_timer = entry.timer;
                     }
                 }
                 _ => {}
             }
         }
+        if let Some(timer) = old_timer {
+            timer.abort();
+        }
         if let Some((timeout, generation)) = arm {
-            self.arm_expiry(id, timeout, generation);
+            let timer = self.arm_expiry(id, timeout, generation);
+            self.install_expiry_timer(id, generation, timer);
         }
         acted
     }
@@ -437,7 +490,7 @@ impl SessionStore {
     /// Atomic pre-upgrade claim (F-04). The boolean is the `Session-Resumed`
     /// header and the `ready.resumed` value.
     pub fn reserve_resume(&self, id: &str, conn: ConnId) -> bool {
-        {
+        let old_timer = {
             let mut sessions = self.sessions();
             let Some(session) = sessions.get_mut(id) else {
                 return false;
@@ -446,44 +499,61 @@ impl SessionStore {
                 return false;
             }
             session.state = SessionState::Claimed { connection: conn };
+            session.timer.take()
+        };
+        if let Some(timer) = old_timer {
+            timer.abort();
         }
-        self.arm_claim_lapse(id, conn);
+        let timer = self.arm_claim_lapse(id, conn);
+        self.install_claim_timer(id, conn, timer);
         true
     }
 
     /// Claimed{conn} -> Live{conn}; returns the players snapshot on success.
     pub fn commit_resume(&self, id: &str, conn: ConnId) -> Option<Vec<Player>> {
-        let mut sessions = self.sessions();
-        let session = sessions.get_mut(id)?;
-        if session.state != (SessionState::Claimed { connection: conn }) {
-            return None;
-        }
-        session.state = SessionState::Live { owner: conn };
-        let mut players: Vec<PlayerData> = session.players.values().cloned().collect();
-        players.sort_by_key(|player| player.guild_id);
-        Some(
-            players
+        let (players, old_timer) = {
+            let mut sessions = self.sessions();
+            let session = sessions.get_mut(id)?;
+            if session.state != (SessionState::Claimed { connection: conn }) {
+                return None;
+            }
+            session.state = SessionState::Live { owner: conn };
+            let old_timer = session.timer.take();
+            let mut players: Vec<PlayerData> = session.players.values().cloned().collect();
+            players.sort_by_key(|player| player.guild_id);
+            let players = players
                 .into_iter()
                 .map(|player| player.to_player())
-                .collect(),
-        )
+                .collect();
+            (players, old_timer)
+        };
+        if let Some(timer) = old_timer {
+            timer.abort();
+        }
+        Some(players)
     }
 
     fn restore_resumable(&self, id: &str, conn: ConnId) -> bool {
-        let arm = {
+        let (arm, old_timer) = {
             let mut sessions = self.sessions();
             match sessions.get_mut(id) {
                 Some(session) if session.state == (SessionState::Claimed { connection: conn }) => {
                     let generation = self.next_generation();
                     session.state = SessionState::Resumable { generation };
-                    Some((session.resume_timeout, generation))
+                    let old_timer = session.timer.take();
+                    Some((Some((session.resume_timeout, generation)), old_timer))
                 }
                 _ => None,
             }
-        };
+        }
+        .unwrap_or((None, None));
+        if let Some(timer) = old_timer {
+            timer.abort();
+        }
         match arm {
             Some((timeout, generation)) => {
-                self.arm_expiry(id, timeout, generation);
+                let timer = self.arm_expiry(id, timeout, generation);
+                self.install_expiry_timer(id, generation, timer);
                 true
             }
             None => false,
@@ -509,7 +579,11 @@ impl SessionStore {
             )
         });
         if should_remove {
-            sessions.remove(id);
+            if let Some(entry) = sessions.remove(id) {
+                if let Some(timer) = entry.timer {
+                    timer.abort();
+                }
+            }
             true
         } else {
             false
@@ -517,11 +591,26 @@ impl SessionStore {
     }
 
     pub fn shutdown_session(&self, id: &str) -> bool {
-        self.sessions().remove(id).is_some()
+        match self.sessions().remove(id) {
+            Some(entry) => {
+                if let Some(timer) = entry.timer {
+                    timer.abort();
+                }
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn shutdown(&self) {
-        self.sessions().clear();
+        let timers: Vec<AbortHandle> = self
+            .sessions()
+            .drain()
+            .filter_map(|(_, entry)| entry.timer)
+            .collect();
+        for timer in timers {
+            timer.abort();
+        }
     }
 
     /// Live sessions only (F-02): Claimed and Resumable are excluded.
@@ -858,6 +947,35 @@ mod tests {
             "old-track"
         );
         assert_eq!(players[0].guild_id, guild.to_string());
+    }
+
+    #[tokio::test]
+    async fn expiry_and_claim_timers_are_cancelled_and_huge_timeout_is_bounded() {
+        let store = SessionStore::new(vec![]);
+        assert!(store.create_with_id("s-timer", 1, None, true, u64::MAX));
+        let reply = store.patch_session_metadata(
+            "s-timer",
+            None,
+            Some(MAX_RESUME_TIMEOUT_SECS as i64 + 1),
+            "test",
+        );
+        assert!(reply.is_err());
+        assert!(store.detach("s-timer", 0));
+        let expiry = store
+            .get("s-timer")
+            .and_then(|session| session.timer)
+            .expect("expiry timer");
+        assert!(store.reserve_resume("s-timer", 2));
+        tokio::task::yield_now().await;
+        assert!(expiry.is_finished());
+
+        let claim = store
+            .get("s-timer")
+            .and_then(|session| session.timer)
+            .expect("claim timer");
+        assert!(store.commit_resume("s-timer", 2).is_some());
+        tokio::task::yield_now().await;
+        assert!(claim.is_finished());
     }
 
     #[test]

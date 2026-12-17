@@ -160,6 +160,14 @@ async fn session_patch_omissible_and_errors() {
     let reply = ctx.patch_session(&session, r#"{"timeout":0}"#).await;
     assert_error(&reply, 400, "Timeout must be greater than 0");
 
+    for body in [r#"{"timeout":86401}"#, r#"{"timeout":9223372036854775807}"#] {
+        let reply = ctx.patch_session(&session, body).await;
+        assert_error(&reply, 400, "Timeout must not exceed 86400 seconds");
+    }
+    let (status, _, json) = ctx.patch_session(&session, r#"{"timeout":86400}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["timeout"], 86400);
+
     let reply = ctx.patch_session("missing", r#"{}"#).await;
     assert_error(&reply, 404, "Session not found");
 

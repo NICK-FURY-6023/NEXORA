@@ -489,3 +489,16 @@ noted.
   writer queued-byte accounting made atomic; boundary tests added.
 - DEF-07 open: session IDs remain the non-cryptographic LCG pending approval
   for an OS-backed CSPRNG dependency (`getrandom`); no Cargo file changed.
+
+
+### Defect-correction follow-up (2026-12-17)
+
+- DEF-04A/B fixed: REST `PATCH /v4/sessions/{id}` rejects resume timeouts
+  above 86400 seconds with 400 (hardening bound; reference accepts arbitrary
+  `Long` seconds). Expiry and claim-lapse timer tasks store abort handles and
+  are cancelled when the session transitions or is removed; direct timer
+  arming also clamps to the bound, preventing timer overflow/panic and
+  accumulation across repeated resume cycles. WT-37 added.
+- DEF-06F (total/resumable session cardinality) remains open: `max_connections`
+  bounds live WebSocket connections, not retained resumable sessions.
+- DEF-07 unchanged: CSPRNG dependency approval still pending.

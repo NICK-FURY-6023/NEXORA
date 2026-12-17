@@ -133,3 +133,9 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
 - No test is reported as passing unless it ran; no complete-compatibility claim is made.
 
 - Slice 3 defect-correction milestone (2026-12-17): DEF-01/02/03/06 fixed; WT-29 REST live-only access, WT-30 REST position/filter `playerUpdate` (trackless filters; tracked position only), WT-31 resume frames (ready, retained players incl. trackless, no immediate stats), WT-32 stale sender rejection, WT-33 claim lapse/failed commit, WT-34 config bounds, WT-35 auth map pruning/cardinality, WT-36 concurrent byte-budget; WT-28 format/concurrency unchanged. DEF-07 (CSPRNG) pending dependency approval; no Cargo file changed.
+
+
+- Slice 3 follow-up (2026-12-17): WT-37 REST timeout bound (0, 86401,
+  i64::MAX rejected; 86400 accepted) and expiry/claim timer cancellation
+  verified in `session_player::session_patch_omissible_and_errors` and
+  `session_store::tests::expiry_and_claim_timers_are_cancelled_and_huge_timeout_is_bounded`.

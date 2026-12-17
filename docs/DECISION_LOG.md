@@ -585,3 +585,9 @@ are open. No Rust source, Cargo file, test, oracle or evidence change was made.
   rollback on send failure.
 - Session ID generator unchanged pending approval of an OS-backed CSPRNG
   (`getrandom` proposed); no dependency or Cargo file changed.
+
+
+- D-031 (2026-12-17): Cap REST session resume timeout at 86400 seconds and
+  store `AbortHandle` for expiry/claim-lapse timer tasks. Kotlin 4.3.0 accepts
+  arbitrary positive seconds; the cap and cancellation are deliberate Rust
+  hardening to prevent timer overflow/panic and stale-task accumulation.
