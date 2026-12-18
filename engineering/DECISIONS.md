@@ -11,11 +11,12 @@ team-level coordination decisions for the three-agent mission.
 - Team decision: Codex/Hermes are not invocable in this harness. Their tasks
   are assigned in `WORK_PLAN.md`; no review is marked passed without an actual
   report.
-- Team decision: DEF-07 dependency and session-ID change remain blocked until
+- D-032: human approved `getrandom = "=0.3.4"`; session IDs are OS-CSPRNG, 16 chars `[a-z0-9]`, rejection sampled, 256 bounded collision retries, fail-closed. DEF-04C resolved by the bound.
   explicit human approval; no Cargo file changes.
 - Team decision: no push to origin without explicit approval under the current
   mission; commits remain local on `feature/lavalink-rust-migration`.
 - Team decision: do not start Slice 4; no voice/UDP/Opus/DSP/DAVE, real Discord
   Gateway, source-manager network integration, or Java plugin compatibility.
-- Team decision: DEF-06F and DEF-04C remain open findings; idle timeout and
-  replay queue remain configured-but-inactive per earlier approved decision.
+- Team decision: DEF-06F remains OPEN (no Codex capacity work exists to
+  integrate); idle timeout/replay queue configured-but-inactive. DEF-04C and
+  DEF-07A are FIXED.

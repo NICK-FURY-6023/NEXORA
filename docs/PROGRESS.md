@@ -323,3 +323,14 @@ no dependency change, no oracle run, no commit.
   cancellable via abort handles, removing overflow panic and timer
   accumulation; WT-37 covers the bound and timer cancellation. DEF-06F and
   DEF-07 remain open. Control plane published under `engineering/`.
+
+- DEF-07A + QA-3 milestone (2026-12-18): `getrandom = "=0.3.4"` runtime dep;
+  LCG removed; 16-char `[a-z0-9]` IDs via rejection sampling (reject >=252),
+  256 bounded collision retries, fail-closed `SessionIdError`; WS new session
+  closes 1011 before `ready`. DEF-04C fixed by bound. QA-3 fixed: nested
+  `track` with encoded/identifier is a selector, so `noReplace=true` suppresses
+  position update; filters still emit; WT-30b. No Codex capacity artifacts
+  found; DEF-06F open. Tests: 109 passed, 0 failed (config 2, server unit 13,
+  api_parity 10, rest_compat 18, session_player 29, websocket_slice3 29,
+  websocket_store 8); fmt, clippy -D warnings, build pass. Integration/unit
+  evidence only; independent review unavailable in harness.

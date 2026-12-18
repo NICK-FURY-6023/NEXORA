@@ -591,3 +591,9 @@ are open. No Rust source, Cargo file, test, oracle or evidence change was made.
   store `AbortHandle` for expiry/claim-lapse timer tasks. Kotlin 4.3.0 accepts
   arbitrary positive seconds; the cap and cancellation are deliberate Rust
   hardening to prevent timer overflow/panic and stale-task accumulation.
+
+- D-032 (2026-12-18): Replace LCG session IDs with OS-backed CSPRNG
+  (`getrandom = "=0.3.4"`, explicitly approved): 16 lowercase alphanumeric
+  chars, rejection sampling (reject bytes >= 252), bounded 256 collision
+  retries, fail-closed `SessionIdError` with WS close 1011; no weak fallback.
+  Deliberate security hardening, not 4.3.0 parity.

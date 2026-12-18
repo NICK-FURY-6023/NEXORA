@@ -487,7 +487,7 @@ noted.
   replay queue and idle timeout marked configured-but-inactive; auth-failure
   entries pruned with a 1024-IP cap (fail closed); env config range-validated;
   writer queued-byte accounting made atomic; boundary tests added.
-- DEF-07 open: session IDs remain the non-cryptographic LCG pending approval
+- DEF-07A fixed (D-032): 16-char `[a-z0-9]` OS-CSPRNG session IDs, rejection sampled, bounded collision retry, fail-closed (1011).
   for an OS-backed CSPRNG dependency (`getrandom`); no Cargo file changed.
 
 
@@ -501,4 +501,4 @@ noted.
   accumulation across repeated resume cycles. WT-37 added.
 - DEF-06F (total/resumable session cardinality) remains open: `max_connections`
   bounds live WebSocket connections, not retained resumable sessions.
-- DEF-07 unchanged: CSPRNG dependency approval still pending.
+- DEF-07A fixed (D-032): CSPRNG session IDs, fail-closed create. QA-3 fixed: nested replacement track under `noReplace=true` emits no position update (WT-30b).

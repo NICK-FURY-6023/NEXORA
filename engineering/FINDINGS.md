@@ -19,13 +19,19 @@ unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
 | DEF-06F | Total/resumable session limits | OPEN | `max_connections` caps live WS connections, not retained resumable sessions |
 | DEF-06G | Idle timeout | CONFIGURED-BUT-INACTIVE (approved) | documented in contract; no active enforcement |
 | DEF-06D/E/H/I/J | Remaining hardening items | NEEDS DEFINITION | not specified in current revalidation scope |
-| DEF-07 | Predictable LCG session IDs | OPEN — approval gate | `session_store.rs::generate_id` unchanged; `getrandom` 0.3.x proposal awaits approval |
+| DEF-07A | Predictable LCG session IDs | FIXED (approved) | `getrandom = "=0.3.4"` runtime dep; 16 chars `[a-z0-9]`, rejection sampling (<252), 256 bounded retries, fail-closed `SessionIdError`; WS closes 1011; unit tests |
+| QA-3 | noReplace position-update event for nested replacement track | FIXED | `handlers.rs` nested `track` with encoded/identifier counts as selector; WT-30b |
 | DEF-08 | Earlier noReplace/ordering defect | FIXED (prior reconciliation) | `patch_player` + tests; real-track noReplace remains blocked (no codec) |
 
 ## Notes
 
-- DEF-07 CSPRNG proposal: `getrandom = "0.3"` runtime dependency, 16 chars
-  from `[a-z0-9]`, rejection sampling for unbiased symbols, bounded collision
-  retry, fail-closed on entropy errors. No Cargo file has been modified.
-- Real-track noReplace requires a valid encoded track fixture; full-track
-  parity remains explicitly blocked/out of scope.
+- DEF-07A implemented with explicit approval: `getrandom = "=0.3.4"` direct
+  runtime dependency; LCG removed; 16-char `[a-z0-9]`, reject bytes >= 252,
+  256 collision retries, fail-closed; no weak fallback. Unit tests cover shape,
+  rejection sampling, entropy failure, collision exhaustion; WT-28 covers
+  uniqueness and create/resume.
+- Codex session-capacity work: no patch, branch, worktree or handoff artifact
+  exists; nothing to integrate. DEF-06F remains OPEN.
+- Independent Codex/Hermes review not invocable in this harness; not claimed.
+- Evidence here is source + unit/integration tests; manual runtime/oracle
+  evidence was not rerun.

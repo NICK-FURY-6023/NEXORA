@@ -139,3 +139,7 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
   i64::MAX rejected; 86400 accepted) and expiry/claim timer cancellation
   verified in `session_player::session_patch_omissible_and_errors` and
   `session_store::tests::expiry_and_claim_timers_are_cancelled_and_huge_timeout_is_bounded`.
+
+- DEF-07A/QA-3 (2026-12-18): WT-30b noReplace nested track selector; unit
+  tests for session ID shape/rejection sampling/entropy failure/collision
+  exhaustion; WT-28 concurrency. Total 109 tests.
