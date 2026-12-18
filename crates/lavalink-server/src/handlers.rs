@@ -205,11 +205,15 @@ pub async fn patch_player(
             // Reference emits after position (tracked players only) and after
             // filters (trackless included); both go through the bounded live
             // session sender.
-            if update.position.is_present()
-                && !update.encoded_track.is_present()
-                && !update.identifier.is_present()
-                && player.track.is_some()
-            {
+            let nested_selector = matches!(
+                &update.track,
+                lavalink_protocol::omissible::Omissible::Present(track)
+                    if track.encoded.is_present() || track.identifier.is_present()
+            );
+            let track_selector = update.encoded_track.is_present()
+                || update.identifier.is_present()
+                || nested_selector;
+            if update.position.is_present() && !track_selector && player.track.is_some() {
                 state.dispatch_player_update(&session_id, guild_id, player.state.position);
             }
             if update.filters.is_present() {

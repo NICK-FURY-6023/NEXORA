@@ -19,10 +19,10 @@ Functional HEAD: `1584653585a348fe4e5b4c916f31525f222f438e`
 
 | Task | Owner | Dependency / acceptance | Status |
 |---|---|---|---|
-| WP-08 | Claude + human approval | DEF-07: add `getrandom`, rejection-sample IDs, update WT-28/docs, rerun gates | BLOCKED ON APPROVAL |
+| WP-08 | Claude | DEF-07A: `getrandom` 0.3.4, rejection-sampled IDs, bounded retries, fail-closed, tests/docs | DONE (pending independent review) |
 | WP-09 | Codex (external) | Read-only independent QA review of `ff7328e..1584653` | WAITING â€” agent unavailable in harness |
 | WP-10 | Hermes (external) | Read-only security review of `1584653` and CSPRNG proposal | WAITING â€” agent unavailable in harness |
-| WP-11 | Claude | DEF-06F: total/resumable session limit design and bounded admission | OPEN |
+| WP-11 | Codex (assigned, no artifact) | DEF-06F: total/resumable session limit design and bounded admission | OPEN — no Codex work delivered |
 | WP-12 | Claude | DEF-04C: bounded create-collision retry | OPEN (low) |
 | WP-13 | Claude | DEF-06G decision: keep inactive or implement idle timeout | DEFERRED |
 | WP-14 | Claude | Push approved commits to `feature/lavalink-rust-migration` | BLOCKED ON PUSH APPROVAL |
@@ -34,3 +34,6 @@ Functional HEAD: `1584653585a348fe4e5b4c916f31525f222f438e`
 - Codex: read-only review; no source edits without an explicit non-overlapping handoff.
 - Hermes: read-only security/QA review.
 - Protected: `F:\Lavalink` read-only; `F:\Lavalink-Oracle-4.3.0` never mutated; oracle processes untouched.
+
+- WP-14 (Claude): QA-3 noReplace nested-track position event fix + WT-30b — DONE (pending independent review).
+- WP-09/WP-10 remain WAITING: Codex/Hermes not invocable in this harness; independent review of the DEF-07A/QA-3 commit is required before claiming completion.

@@ -326,7 +326,7 @@ fn wt28_session_id_shape_and_uniqueness() {
     let store = SessionStore::new(vec![]);
     let mut ids = std::collections::HashSet::new();
     for _ in 0..1000 {
-        let id = store.create(1, None, 1);
+        let id = store.create(1, None, 1).expect("id");
         assert!(valid_id(&id), "bad id {id:?}");
         assert!(ids.insert(id));
     }
@@ -336,7 +336,7 @@ fn wt28_session_id_shape_and_uniqueness() {
         let store = store.clone();
         handles.push(std::thread::spawn(move || {
             (0..100)
-                .map(|_| store.create(1, None, 2))
+                .map(|_| store.create(1, None, 2).expect("id"))
                 .collect::<Vec<_>>()
         }));
     }

@@ -333,6 +333,7 @@ dependencies = [
  "axum",
  "base64",
  "futures-util",
+ "getrandom",
  "http-body-util",
  "lavalink-config",
  "lavalink-error",

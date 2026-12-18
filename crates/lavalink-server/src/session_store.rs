@@ -29,6 +29,9 @@ const DEFAULT_SESSION_TIMEOUT_SECS: u64 = 60;
 const DEFAULT_VOLUME: i32 = 100;
 const DEFAULT_CLAIM_LAPSE_MS: u64 = 10_000;
 const SESSION_ID_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+pub const SESSION_ID_LEN: usize = 16;
+const MAX_COLLISION_ATTEMPTS: usize = 256;
+const REJECTION_LIMIT: u8 = 252; // 36 * 7, unbiased modulo bucket
 /// Hardening bound: keeps REST timeout values within a safe timer range.
 pub const MAX_RESUME_TIMEOUT_SECS: u64 = 86_400;
 
@@ -140,6 +143,46 @@ impl SessionEntry {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionIdError {
+    Entropy,
+    CollisionExhausted,
+}
+
+impl std::fmt::Display for SessionIdError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Entropy => f.write_str("OS entropy unavailable for session id"),
+            Self::CollisionExhausted => f.write_str("session id collision retries exhausted"),
+        }
+    }
+}
+
+impl std::error::Error for SessionIdError {}
+
+/// Fill one id using rejection sampling. Entropy failures propagate; there is
+/// no timestamp/counter/LCG fallback.
+fn sample_session_id(
+    fill: &mut impl FnMut(&mut [u8]) -> Result<(), ()>,
+) -> Result<String, SessionIdError> {
+    let mut chars = [0u8; SESSION_ID_LEN];
+    let mut filled = 0;
+    while filled < SESSION_ID_LEN {
+        let mut buf = [0u8; 32];
+        fill(&mut buf).map_err(|_| SessionIdError::Entropy)?;
+        for byte in buf {
+            if byte < REJECTION_LIMIT {
+                chars[filled] = SESSION_ID_ALPHABET[(byte % 36) as usize];
+                filled += 1;
+                if filled == SESSION_ID_LEN {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(String::from_utf8(chars.to_vec()).expect("session alphabet is ASCII"))
+}
+
 #[derive(Debug)]
 pub enum MediaError {
     VoiceNotImplemented,
@@ -238,7 +281,6 @@ pub struct SessionStore {
 
 struct SessionInner {
     sessions: Mutex<HashMap<String, SessionEntry>>,
-    next_id: AtomicU64,
     next_generation: AtomicU64,
     claim_lapse_ms: u64,
     disabled_filters: Vec<String>,
@@ -273,7 +315,6 @@ impl SessionStore {
         Self {
             inner: Arc::new(SessionInner {
                 sessions: Mutex::new(HashMap::new()),
-                next_id: AtomicU64::new(1),
                 next_generation: AtomicU64::new(0),
                 claim_lapse_ms,
                 disabled_filters,
@@ -350,29 +391,19 @@ impl SessionStore {
         }
     }
 
-    /// Non-cryptographic 16-char lowercase `[a-z0-9]` id (reference alphabet).
-    fn generate_id(&self) -> String {
-        let counter = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos() as u64)
-            .unwrap_or(0);
-        let mut value = nanos ^ counter.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let mut bytes = [0u8; 16];
-
-        for byte in &mut bytes {
-            value = value
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            *byte = SESSION_ID_ALPHABET[((value >> 33) as usize) % SESSION_ID_ALPHABET.len()];
-        }
-
-        String::from_utf8(bytes.to_vec()).expect("session alphabet is ASCII")
-    }
-
-    pub fn create(&self, user_id: i64, client_name: Option<String>, conn: ConnId) -> String {
-        loop {
-            let id = self.generate_id();
+    /// OS-backed CSPRNG session id. Rejection sampling avoids modulo bias.
+    fn create_with_generator<F>(
+        &self,
+        user_id: i64,
+        client_name: Option<String>,
+        conn: ConnId,
+        mut generate: F,
+    ) -> Result<String, SessionIdError>
+    where
+        F: FnMut() -> Result<String, SessionIdError>,
+    {
+        for _ in 0..MAX_COLLISION_ATTEMPTS {
+            let id = generate()?;
             let mut sessions = self.sessions();
             if sessions.contains_key(&id) {
                 continue;
@@ -387,8 +418,20 @@ impl SessionStore {
                     conn,
                 ),
             );
-            return id;
+            return Ok(id);
         }
+        Err(SessionIdError::CollisionExhausted)
+    }
+
+    pub fn create(
+        &self,
+        user_id: i64,
+        client_name: Option<String>,
+        conn: ConnId,
+    ) -> Result<String, SessionIdError> {
+        self.create_with_generator(user_id, client_name, conn, || {
+            sample_session_id(&mut |buf| getrandom::fill(buf).map_err(|_| ()))
+        })
     }
 
     /// Test/REST seam: creates a live session owned by test conn id 0.
@@ -993,5 +1036,43 @@ mod tests {
         assert_eq!(player.volume, 200);
         assert!(player.filters.volume.is_present());
         assert_eq!(player.track.unwrap().info.identifier, "old-track");
+    }
+    #[test]
+    fn session_id_rejection_sampling_and_entropy_failure() {
+        let mut calls = 0;
+        let id = sample_session_id(&mut |buf| {
+            calls += 1;
+            buf.fill(if calls == 1 { 252 } else { 0 });
+            Ok(())
+        })
+        .expect("id");
+        assert_eq!(calls, 2);
+        assert_eq!(id, "aaaaaaaaaaaaaaaa");
+        assert_eq!(
+            sample_session_id(&mut |_| Err(())),
+            Err(SessionIdError::Entropy)
+        );
+
+        let store = SessionStore::new(vec![]);
+        let err = store
+            .create_with_generator(1, None, 1, || sample_session_id(&mut |_| Err(())))
+            .unwrap_err();
+        assert_eq!(err, SessionIdError::Entropy);
+        assert!(store.sessions().is_empty(), "no weak fallback session");
+    }
+
+    #[test]
+    fn session_id_collision_retries_are_bounded() {
+        let store = SessionStore::new(vec![]);
+        assert!(store.create_with_id("dup", 1, None, false, 60));
+        let mut attempts = 0;
+        let err = store
+            .create_with_generator(1, None, 1, || {
+                attempts += 1;
+                Ok("dup".to_owned())
+            })
+            .unwrap_err();
+        assert_eq!(err, SessionIdError::CollisionExhausted);
+        assert_eq!(attempts, MAX_COLLISION_ATTEMPTS);
     }
 }

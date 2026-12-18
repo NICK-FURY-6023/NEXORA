@@ -288,11 +288,13 @@ async fn run_connection(
                 return;
             }
         },
-        None => (
-            state.sessions.create(user_id, client_name, conn),
-            false,
-            None,
-        ),
+        None => match state.sessions.create(user_id, client_name, conn) {
+            Ok(id) => (id, false, None),
+            Err(_) => {
+                send_close(&mut socket, slow, CLOSE_INTERNAL).await;
+                return;
+            }
+        },
     };
     let _ = &requested_session;
 

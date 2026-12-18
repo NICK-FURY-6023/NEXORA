@@ -1107,6 +1107,52 @@ async fn wt30_rest_position_update_emits_player_update_only_with_track() {
 }
 
 #[tokio::test]
+async fn wt30b_noreplace_nested_track_position_suppresses_position_event() {
+    let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let _ = next_json(&mut ws).await; // stats
+    assert!(ctx.state.sessions.seed_player_track(&id, 9, track(0)));
+    let path = format!("/v4/sessions/{id}/players/9?noReplace=true");
+
+    let (status, player) = ctx
+        .rest(
+            "PATCH",
+            &path,
+            r#"{"track":{"encoded":"new-track"},"position":5000}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(player["track"]["info"]["identifier"], "id");
+    assert_eq!(player["state"]["position"], 0);
+    assert!(
+        next_message(&mut ws, Duration::from_millis(250))
+            .await
+            .is_none(),
+        "noReplace nested track must not emit position update"
+    );
+
+    // Filters still justify one update, reporting the preserved position.
+    let (status, player) = ctx
+        .rest(
+            "PATCH",
+            &path,
+            r#"{"track":{"encoded":"new-track"},"position":6000,"filters":{"volume":0.5},"volume":150}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(player["track"]["info"]["identifier"], "id");
+    assert_eq!(player["state"]["position"], 0);
+    assert_eq!(player["volume"], 150);
+    let update = next_json(&mut ws).await;
+    assert_eq!(update["op"], "playerUpdate");
+    assert_eq!(update["guildId"], "9");
+    assert_eq!(update["state"]["position"], 0);
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
 async fn wt31_resume_emits_all_retained_players_without_immediate_stats() {
     let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
     let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;

@@ -1,6 +1,6 @@
 # Findings Register
 
-Status is revalidated against HEAD `1584653585a348fe4e5b4c916f31525f222f438e`
+Status is revalidated against the DEF-07A/QA-3 working tree on top of `4a65137284d8586bdad37c22b8ba4f26259cff55`
 unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
 
 | ID | Finding | Status | Evidence |
@@ -10,7 +10,7 @@ unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
 | DEF-03 | Resume frame ordering and retained players incl. trackless; no immediate stats | FIXED (f9aade1) | `ws.rs` initial frames; WT-27/31; periodic stats preserved |
 | DEF-04A | Resume timeout overflow in timer | FIXED (1584653) | 86400 s bound in `patch_session_metadata`, clamped in `arm_expiry`; WT-37 |
 | DEF-04B | Timer task accumulation across resume cycles | FIXED (1584653) | `AbortHandle` stored/cancelled on detach, reserve, commit, rollback, expire, shutdown; unit test |
-| DEF-04C | Unbounded create-collision retry | OPEN (low) | `SessionStore::create` loop remains theoretically unbounded; collision space 36^16 |
+| DEF-04C | Unbounded create-collision retry | FIXED | bounded at 256 attempts (`MAX_COLLISION_ATTEMPTS`); returns `SessionIdError::CollisionExhausted`; unit test |
 | DEF-05A | Resume claim / HTTP 101 consistency | FIXED (f9aade1) | atomic pre-upgrade `reserve_resume`; `ClaimGuard` drop rollback; failed commit closes 1011 no ready; WT-33 |
 | DEF-05B | Generation semantics on resume/expiry | FIXED (prior reconciliation) | global monotonic generation, state+generation checks in `expire`; source/test verified |
 | DEF-06A | Unbounded auth failure map | FIXED (f9aade1) | prune + 1024-IP cap, fail-closed; WT-35 |
