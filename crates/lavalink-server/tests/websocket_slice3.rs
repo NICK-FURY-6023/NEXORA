@@ -1,8 +1,9 @@
 //! WebSocket integration tests (WT-01..WT-15, WT-17..WT-20, WT-22..WT-24a,
 //! WT-27, approved hardening). In-process axum server on 127.0.0.1:0.
 
+use std::io;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::{
@@ -20,6 +21,7 @@ use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest, Error, Message};
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 use tower::ServiceExt;
+use tracing_subscriber::fmt::writer::MakeWriter;
 
 const PASSWORD: &str = "ws-test-password";
 
@@ -212,6 +214,28 @@ fn track(position: u64) -> Track {
         },
         plugin_info: Value::Null,
         user_data: Value::Null,
+    }
+}
+
+#[derive(Clone)]
+struct CaptureWriter(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for CaptureWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl MakeWriter<'_> for CaptureWriter {
+    type Writer = Self;
+
+    fn make_writer(&self) -> Self {
+        self.clone()
     }
 }
 
@@ -917,6 +941,74 @@ async fn hardening_binary_frame_closes_1003() {
 }
 
 #[tokio::test]
+async fn hardening_inbound_text_rate_limit_closes_1008() {
+    let ctx = start_with(|config| config.ws.max_inbound_messages = 3).await;
+    let (mut ws, _, _) = open_ready(&ctx, &auth_headers()).await;
+    let _ = next_json(&mut ws).await; // stats
+    for _ in 0..3 {
+        ws.send(Message::Text("ignored".into()))
+            .await
+            .expect("send ignored text");
+    }
+    // The fourth text crosses the limit; the server closes with 1008.
+    ws.send(Message::Text("ignored".into()))
+        .await
+        .expect("send over-limit text");
+    assert_eq!(
+        expect_close_code(&mut ws, Duration::from_secs(2)).await,
+        1008
+    );
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn hardening_inbound_text_byte_limit_closes() {
+    let ctx = start_with(|config| {
+        config.ws.max_message_bytes = 1024;
+        config.ws.max_frame_bytes = 512;
+    })
+    .await;
+    let (mut ws, _, _) = open_ready(&ctx, &auth_headers()).await;
+    let _ = next_json(&mut ws).await; // stats
+    ws.send(Message::Text("x".repeat(2048).into()))
+        .await
+        .expect("send oversized text");
+    // Axum wraps the tungstenite protocol error; the server closes with its
+    // generic internal-error code while still enforcing the byte limit.
+    assert_eq!(
+        expect_close_code(&mut ws, Duration::from_secs(2)).await,
+        1011
+    );
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn hardening_capacity_warning_is_logged() {
+    let logs = Arc::new(Mutex::new(Vec::new()));
+    let _ = tracing_subscriber::fmt()
+        .with_writer(CaptureWriter(logs.clone()))
+        .with_max_level(tracing::Level::WARN)
+        .try_init();
+    let ctx = start_with(|config| config.ws.max_sessions = 1).await;
+    let (mut ws, _) = connect_ok(ctx.addr, &auth_headers()).await;
+    let _ = next_json(&mut ws).await; // stats
+    let (mut ws2, _) = connect_ok(ctx.addr, &auth_headers()).await;
+    assert_eq!(
+        expect_close_code(&mut ws2, Duration::from_secs(2)).await,
+        1008
+    );
+    let log = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
+    assert!(
+        log.contains("session capacity exhausted"),
+        "missing capacity warning: {log}"
+    );
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
 async fn hardening_connection_limit_returns_503() {
     let ctx = start_with(|config| config.ws.max_connections = 1).await;
     let (mut ws, _) = connect_ok(ctx.addr, &auth_headers()).await;
@@ -1234,6 +1326,68 @@ async fn wt38_new_session_over_total_capacity_closes_1008_without_eviction() {
     );
     assert!(ctx.state.sessions.get(&id).is_some());
     let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt38_ws_resume_at_capacity_succeeds_without_eviction() {
+    let ctx = start_with(|config| {
+        config.ws.max_sessions = 2;
+        config.ws.max_resumable_sessions = 1;
+    })
+    .await;
+
+    let (mut ws_a, _, ready_a) = open_ready(&ctx, &auth_headers()).await;
+    let a = ready_a["sessionId"].as_str().expect("a id").to_owned();
+    let _ = next_json(&mut ws_a).await; // stats
+    assert_eq!(
+        patch_session(&ctx, &a, r#"{"resuming":true,"timeout":60}"#)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    // The live WebSocket must close for the session to become resumable; the
+    // REST pause alone only records the intent until the connection detaches.
+    let _ = ws_a.close(None).await;
+    wait_until(|| {
+        ctx.state.sessions.get(&a).is_some_and(|e| {
+            matches!(
+                e.state,
+                lavalink_server::session_store::SessionState::Resumable { .. }
+            )
+        })
+    })
+    .await;
+
+    // B occupies the second total-session slot and the one resumable slot is
+    // already used by A, so B must be live (non-resumable) to stay inside.
+    let (mut ws_b, _, ready_b) = open_ready(&ctx, &auth_headers()).await;
+    let b = ready_b["sessionId"].as_str().expect("b id").to_owned();
+    let _ = next_json(&mut ws_b).await; // stats
+
+    // Resuming A at total capacity only claims/reuses A; B must not be evicted.
+    let mut resume_headers = auth_headers();
+    resume_headers.push(("Session-Id", a.as_str()));
+    let (mut ws_c, response_headers, ready_c) = open_ready(&ctx, &resume_headers).await;
+    assert_eq!(header(&response_headers, "session-resumed"), Some("true"));
+    assert_eq!(ready_c["resumed"], true);
+    assert_eq!(ready_c["sessionId"], a.as_str());
+    assert!(ctx.state.sessions.get(&b).is_some(), "B was evicted");
+    assert!(ctx.state.sessions.get(&b).is_some_and(|e| matches!(
+        e.state,
+        lavalink_server::session_store::SessionState::Live { .. }
+    )));
+
+    // A further new session still closes with 1008 while the total is full.
+    let (mut ws_d, _) = connect_ok(ctx.addr, &auth_headers()).await;
+    assert_eq!(
+        expect_close_code(&mut ws_d, Duration::from_secs(2)).await,
+        1008
+    );
+
+    let _ = ws_a.close(None).await;
+    let _ = ws_b.close(None).await;
+    let _ = ws_c.close(None).await;
     ctx.stop().await;
 }
 

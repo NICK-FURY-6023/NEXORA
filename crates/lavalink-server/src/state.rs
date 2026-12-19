@@ -158,6 +158,8 @@ impl AppState {
             crate::session_store::SessionLimits {
                 max_sessions: config.ws.max_sessions,
                 max_resumable_sessions: config.ws.max_resumable_sessions,
+                max_players: config.ws.max_players,
+                max_players_per_session: config.ws.max_players_per_session,
             },
         ));
         let (shutdown_tx, _) = watch::channel(false);
@@ -337,6 +339,11 @@ mod tests {
 
     #[test]
     fn event_registry_rejects_stale_sender_and_keeps_new_owner() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        let _guard = rt.enter();
         let state = test_state();
         assert!(state.sessions.create_with_id("s", 1, None, true, 60));
         let (mut rx_old, _bytes_old, _close_old) = register(&state, "s", 0);
@@ -368,6 +375,11 @@ mod tests {
 
     #[test]
     fn dispatch_absent_for_resumable_and_claimed() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        let _guard = rt.enter();
         let state = test_state();
         assert!(state.sessions.create_with_id("s", 1, None, true, 60));
         let (mut rx, _b, _c) = register(&state, "s", 0);

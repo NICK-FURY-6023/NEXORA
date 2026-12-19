@@ -36,6 +36,7 @@ const SESSION_RESUMED: HeaderName = HeaderName::from_static("session-resumed");
 /// Overflow/backpressure close code (Rust hardening choice, not 4.3.0 parity).
 pub(crate) const CLOSE_POLICY: u16 = 1008;
 const CLOSE_BINARY_UNSUPPORTED: u16 = 1003;
+const CLOSE_MESSAGE_TOO_BIG: u16 = 1009;
 const CLOSE_GOING_AWAY: u16 = 1001;
 const CLOSE_INTERNAL: u16 = 1011;
 
@@ -96,7 +97,7 @@ pub async fn websocket_handler(
     let authorized = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        == Some(state.config.password.as_str());
+        .is_some_and(|v| crate::auth::constant_time_eq(v, state.config.password.as_str()));
     if !authorized {
         state.record_auth_failure(ip);
         return empty_response(StatusCode::UNAUTHORIZED);
@@ -291,6 +292,9 @@ async fn run_connection(
         None => match state.sessions.create(user_id, client_name, conn) {
             Ok(id) => (id, false, None),
             Err(SessionIdError::CapacityExhausted) => {
+                tracing::warn!(
+                    "session capacity exhausted; rejecting new websocket session with 1008"
+                );
                 send_close(&mut socket, slow, CLOSE_POLICY).await;
                 return;
             }
@@ -303,6 +307,8 @@ async fn run_connection(
     let _ = &requested_session;
 
     let ws_config = state.config.ws.clone();
+    let mut inbound_texts: u32 = 0;
+    let mut warned_text = false;
     let (tx, mut rx) = mpsc::channel::<String>(ws_config.writer_queue_messages.max(1));
     let queued_bytes = Arc::new(AtomicUsize::new(0));
     let (close_tx, mut close_rx) = watch::channel::<Option<u16>>(None);
@@ -469,16 +475,47 @@ async fn run_connection(
                 incoming = socket.recv() => {
                     match incoming {
                         Some(Ok(Message::Text(_))) => {
-                            tracing::warn!(
-                                "Lavalink v4 does not support websocket messages. Please use the REST api."
-                            );
+                            inbound_texts = inbound_texts.saturating_add(1);
+                            if inbound_texts > ws_config.max_inbound_messages {
+                                close_code = CLOSE_POLICY;
+                                break;
+                            }
+                            if !warned_text {
+                                warned_text = true;
+                                tracing::warn!(
+                                    "Lavalink v4 does not support websocket messages. Please use the REST api."
+                                );
+                            }
                         }
                         Some(Ok(Message::Binary(_))) => {
                             close_code = CLOSE_BINARY_UNSUPPORTED;
                             break;
                         }
                         Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => {}
-                        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                        Some(Ok(Message::Close(_))) | None => break,
+                        // An oversized inbound frame/message is a protocol
+                        // violation; close with 1009 instead of dropping the
+                        // socket with an abnormal code. Axum's error wrapper
+                        // preserves the tungstenite text in its display.
+                        Some(Err(err)) => {
+                            let mut text = err.to_string();
+                            let mut source = std::error::Error::source(&err);
+                            while let Some(inner) = source {
+                                text.push_str(": ");
+                                text.push_str(&inner.to_string());
+                                source = inner.source();
+                            }
+                            let text = text.to_ascii_lowercase();
+                            close_code = if text.contains("too big")
+                                || text.contains("messagetobig")
+                                || text.contains("frametobig")
+                            {
+                                CLOSE_MESSAGE_TOO_BIG
+                            } else {
+                                CLOSE_INTERNAL
+                            };
+                            break;
+                        }
                     }
                 }
             }
@@ -528,6 +565,11 @@ mod tests {
 
     #[test]
     fn claim_guard_drop_restores_resumable_and_failed_commit_does_not_go_live() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        let _guard = rt.enter();
         let state = test_state();
         assert!(state.sessions.create_with_id("s", 1, None, true, 60));
         assert!(state.sessions.detach("s", 0));
@@ -569,6 +611,11 @@ mod tests {
 
     #[test]
     fn claim_guard_commit_returns_player_snapshot() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        let _guard = rt.enter();
         let state = test_state();
         assert!(state.sessions.create_with_id("s", 1, None, true, 60));
         assert!(state.sessions.detach("s", 0));

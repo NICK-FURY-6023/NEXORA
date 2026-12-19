@@ -7,7 +7,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -199,6 +199,10 @@ pub struct SessionLimits {
     /// Both Claimed and Resumable are counted so reserve/rollback cannot
     /// transiently release capacity.
     pub max_resumable_sessions: usize,
+    /// Maximum players across all sessions (checked under the store mutex).
+    pub max_players: usize,
+    /// Maximum players within one session.
+    pub max_players_per_session: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +216,9 @@ pub enum DetachOutcome {
     /// Resumable capacity was full: existing sessions untouched, this live
     /// session discarded and NOT retained for resume.
     DiscardedAtCapacity,
+    /// The expiry timer could not be armed. The session was restored to Live
+    /// and is NOT retained; callers must treat this as a failed detach.
+    TimerArmFailed,
 }
 
 pub struct MediaConnection;
@@ -311,6 +318,9 @@ struct SessionInner {
     claim_lapse_ms: u64,
     disabled_filters: Vec<String>,
     limits: SessionLimits,
+    /// Players across every session, including retained ones. Maintained under
+    /// the sessions mutex so the global admission check is O(1), not O(sessions).
+    player_count: AtomicUsize,
 }
 
 fn live_session_mut<'a>(
@@ -339,6 +349,8 @@ impl SessionStore {
             SessionLimits {
                 max_sessions: 10_000,
                 max_resumable_sessions: 2_000,
+                max_players: 1_024,
+                max_players_per_session: 32,
             },
         )
     }
@@ -361,6 +373,7 @@ impl SessionStore {
                 claim_lapse_ms,
                 disabled_filters,
                 limits,
+                player_count: AtomicUsize::new(0),
             }),
         }
     }
@@ -546,7 +559,10 @@ impl SessionStore {
 
     /// Owner-guarded close (F-03). Stale/duplicate closes are a no-op.
     pub fn detach(&self, id: &str, conn: ConnId) -> bool {
-        !matches!(self.detach_with_outcome(id, conn), DetachOutcome::NotOwner)
+        !matches!(
+            self.detach_with_outcome(id, conn),
+            DetachOutcome::NotOwner | DetachOutcome::TimerArmFailed
+        )
     }
 
     /// Owner-guarded disconnect. When retained capacity is full a resumable
@@ -580,6 +596,9 @@ impl SessionStore {
                     if session.resumable {
                         if resumable_count >= self.inner.limits.max_resumable_sessions {
                             if let Some(entry) = sessions.remove(id) {
+                                self.inner
+                                    .player_count
+                                    .fetch_sub(entry.players.len(), Ordering::AcqRel);
                                 old_timer = entry.timer;
                             }
                             outcome = DetachOutcome::DiscardedAtCapacity;
@@ -591,6 +610,9 @@ impl SessionStore {
                             outcome = DetachOutcome::Resumable;
                         }
                     } else if let Some(entry) = sessions.remove(id) {
+                        self.inner
+                            .player_count
+                            .fetch_sub(entry.players.len(), Ordering::AcqRel);
                         old_timer = entry.timer;
                         outcome = DetachOutcome::LiveRemoved;
                     }
@@ -602,30 +624,72 @@ impl SessionStore {
             timer.abort();
         }
         if let Some((timeout, generation)) = arm {
-            let timer = self.arm_expiry(id, timeout, generation);
-            self.install_expiry_timer(id, generation, timer);
+            match self.arm_expiry(id, timeout, generation) {
+                Some(timer) => self.install_expiry_timer(id, generation, Some(timer)),
+                None => {
+                    // Do not retain a session without an expiry. Restore Live
+                    // and report the detach as failed; players stay intact.
+                    let mut sessions = self.sessions();
+                    if let Some(session) = sessions.get_mut(id) {
+                        if matches!(
+                            session.state,
+                            SessionState::Resumable { generation: g } if g == generation
+                        ) {
+                            session.state = SessionState::Live { owner: conn };
+                        }
+                    }
+                    outcome = DetachOutcome::TimerArmFailed;
+                }
+            }
         }
         outcome
     }
 
     pub fn reserve_resume(&self, id: &str, conn: ConnId) -> bool {
-        let old_timer = {
+        let (old_timer, generation) = {
             let mut sessions = self.sessions();
             let Some(session) = sessions.get_mut(id) else {
                 return false;
             };
-            if !matches!(session.state, SessionState::Resumable { .. }) {
+            let SessionState::Resumable { generation } = session.state else {
                 return false;
-            }
+            };
             session.state = SessionState::Claimed { connection: conn };
-            session.timer.take()
+            (session.timer.take(), generation)
         };
-        if let Some(timer) = old_timer {
-            timer.abort();
-        }
         let timer = self.arm_claim_lapse(id, conn);
-        self.install_claim_timer(id, conn, timer);
-        true
+        match timer {
+            Some(timer) => {
+                if let Some(old) = old_timer {
+                    old.abort();
+                }
+                self.install_claim_timer(id, conn, Some(timer));
+                true
+            }
+            None => {
+                // A claimed session without a lapse timer would be retained
+                // forever. Restore the prior Resumable state and its existing
+                // timer; if there was no timer, remove the session instead so
+                // the failed claim leaves nothing behind.
+                let mut sessions = self.sessions();
+                if let Some(session) = sessions.get_mut(id) {
+                    if matches!(
+                        session.state,
+                        SessionState::Claimed { connection: c } if c == conn
+                    ) {
+                        if old_timer.is_some() {
+                            session.state = SessionState::Resumable { generation };
+                            session.timer = old_timer;
+                        } else if let Some(entry) = sessions.remove(id) {
+                            self.inner
+                                .player_count
+                                .fetch_sub(entry.players.len(), Ordering::AcqRel);
+                        }
+                    }
+                }
+                false
+            }
+        }
     }
 
     /// Claimed{conn} -> Live{conn}; returns the players snapshot on success.
@@ -666,15 +730,38 @@ impl SessionStore {
             }
         }
         .unwrap_or((None, None));
-        if let Some(timer) = old_timer {
-            timer.abort();
-        }
         match arm {
-            Some((timeout, generation)) => {
-                let timer = self.arm_expiry(id, timeout, generation);
-                self.install_expiry_timer(id, generation, timer);
-                true
-            }
+            Some((timeout, generation)) => match self.arm_expiry(id, timeout, generation) {
+                Some(timer) => {
+                    if let Some(timer) = old_timer {
+                        timer.abort();
+                    }
+                    self.install_expiry_timer(id, generation, Some(timer));
+                    true
+                }
+                None => {
+                    // A Claimed session without a functioning expiry is
+                    // exactly the state this guard must not leave behind.
+                    // The old timer is the claim-lapse timer that already
+                    // fired, so restoring Claimed with it would fail open.
+                    // Remove the entry instead (fail closed); callers see the
+                    // rollback as unsuccessful and must not treat it as live.
+                    let mut sessions = self.sessions();
+                    if let Some(session) = sessions.get_mut(id) {
+                        if matches!(
+                            session.state,
+                            SessionState::Resumable { generation: g } if g == generation
+                        ) {
+                            if let Some(entry) = sessions.remove(id) {
+                                self.inner
+                                    .player_count
+                                    .fetch_sub(entry.players.len(), Ordering::AcqRel);
+                            }
+                        }
+                    }
+                    false
+                }
+            },
             None => false,
         }
     }
@@ -699,6 +786,9 @@ impl SessionStore {
         });
         if should_remove {
             if let Some(entry) = sessions.remove(id) {
+                self.inner
+                    .player_count
+                    .fetch_sub(entry.players.len(), Ordering::AcqRel);
                 if let Some(timer) = entry.timer {
                     timer.abort();
                 }
@@ -712,6 +802,9 @@ impl SessionStore {
     pub fn shutdown_session(&self, id: &str) -> bool {
         match self.sessions().remove(id) {
             Some(entry) => {
+                self.inner
+                    .player_count
+                    .fetch_sub(entry.players.len(), Ordering::AcqRel);
                 if let Some(timer) = entry.timer {
                     timer.abort();
                 }
@@ -730,6 +823,7 @@ impl SessionStore {
         for timer in timers {
             timer.abort();
         }
+        self.inner.player_count.store(0, Ordering::Release);
     }
 
     /// Live sessions only (F-02): Claimed and Resumable are excluded.
@@ -759,14 +853,20 @@ impl SessionStore {
         let Some(session) = sessions.get_mut(session_id) else {
             return false;
         };
-        let player = session
-            .players
-            .entry(guild_id)
-            .or_insert_with(|| PlayerData {
-                guild_id,
-                ..Default::default()
-            });
-        player.track = Some(track);
+        let track = Some(track);
+        match session.players.entry(guild_id) {
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(PlayerData {
+                    guild_id,
+                    track: track.clone(),
+                    ..Default::default()
+                });
+                self.inner.player_count.fetch_add(1, Ordering::AcqRel);
+            }
+            std::collections::hash_map::Entry::Occupied(mut slot) => {
+                slot.get_mut().track = track;
+            }
+        }
         true
     }
 
@@ -824,9 +924,6 @@ impl SessionStore {
 
         let mut players: Vec<PlayerData> = session.players.values().cloned().collect();
         players.sort_by_key(|player| player.guild_id);
-        for player in &players {
-            session.media_connections.insert(player.guild_id);
-        }
 
         let players: Vec<Player> = players
             .into_iter()
@@ -848,7 +945,6 @@ impl SessionStore {
             .get(&guild_id)
             .cloned()
             .ok_or_else(|| ApiError::not_found("Player not found", path))?;
-        session.media_connections.insert(guild_id);
         Ok(player.to_player())
     }
 
@@ -873,8 +969,14 @@ impl SessionStore {
 
         // The reference resolves the session before validating the body; an
         // unknown session returns 404 even when the payload is invalid.
-        let mut sessions = self.sessions();
-        let session = live_session_mut(&mut sessions, session_id, path)?;
+        let track_exists = {
+            let mut sessions = self.sessions();
+            let session = live_session_mut(&mut sessions, session_id, path)?;
+            session
+                .players
+                .get(&guild_id)
+                .is_some_and(|player| player.track.is_some())
+        };
 
         if track_object.is_some()
             && (update.encoded_track.is_present() || update.identifier.is_present())
@@ -907,10 +1009,6 @@ impl SessionStore {
         }
 
         let track_replace = encoded.is_present() || identifier.is_present();
-        let track_exists = session
-            .players
-            .get(&guild_id)
-            .is_some_and(|player| player.track.is_some());
         let skip_track = no_replace && track_replace && track_exists;
 
         // Unsupported replacement fails before any voice/volume/filter/player
@@ -923,22 +1021,52 @@ impl SessionStore {
             ));
         }
 
-        let player = session
-            .players
-            .entry(guild_id)
-            .or_insert_with(|| PlayerData {
-                guild_id,
-                ..Default::default()
-            });
-
+        // Voice connection is attempted outside the global store lock and
+        // before any player mutation; a failed connect leaks nothing.
         if let Present(voice) = &update.voice {
-            session.media_connections.remove(&guild_id);
             if MediaConnection::connect(voice).is_err() {
                 return Err(ApiError::internal(
                     "Failed to connect to voice server",
                     path,
                 ));
             }
+            tracing::debug!(%guild_id, "voice connection established");
+        }
+
+        let mut sessions = self.sessions();
+        let global_players = self.inner.player_count.load(Ordering::Acquire);
+        let session = live_session_mut(&mut sessions, session_id, path)?;
+        if !session.players.contains_key(&guild_id) {
+            if session.players.len() >= self.inner.limits.max_players_per_session {
+                return Err(ApiError::new(
+                    503,
+                    "Service Unavailable",
+                    "Session player capacity exceeded",
+                    path,
+                ));
+            }
+            if global_players >= self.inner.limits.max_players {
+                return Err(ApiError::new(
+                    503,
+                    "Service Unavailable",
+                    "Global player capacity exceeded",
+                    path,
+                ));
+            }
+            session.players.insert(
+                guild_id,
+                PlayerData {
+                    guild_id,
+                    ..Default::default()
+                },
+            );
+            self.inner.player_count.fetch_add(1, Ordering::AcqRel);
+        }
+        let player = session
+            .players
+            .get_mut(&guild_id)
+            .expect("player admitted above");
+        if let Present(voice) = &update.voice {
             player.voice = voice.clone();
             session.media_connections.insert(guild_id);
         }
@@ -952,7 +1080,6 @@ impl SessionStore {
 
         if skip_track {
             let snapshot = player.clone();
-            session.media_connections.insert(guild_id);
             return Ok(snapshot.to_player());
         }
 
@@ -964,7 +1091,6 @@ impl SessionStore {
                     Omitted => false,
                 };
                 let snapshot = player.clone();
-                session.media_connections.insert(guild_id);
                 return Ok(snapshot.to_player());
             }
             Present(Some(_)) => unreachable!("unsupported encoded replacement rejected above"),
@@ -989,7 +1115,6 @@ impl SessionStore {
         }
 
         let snapshot = player.clone();
-        session.media_connections.insert(guild_id);
         Ok(snapshot.to_player())
     }
 
@@ -1002,6 +1127,9 @@ impl SessionStore {
         let mut sessions = self.sessions();
         let session = live_session_mut(&mut sessions, session_id, path)?;
         let removed = session.players.remove(&guild_id).is_some();
+        if removed {
+            self.inner.player_count.fetch_sub(1, Ordering::AcqRel);
+        }
         session.media_connections.remove(&guild_id);
         Ok(removed)
     }
@@ -1011,6 +1139,7 @@ impl SessionStore {
 mod tests {
     use super::*;
     use lavalink_protocol::player::TrackInfo;
+    use std::sync::Barrier;
 
     fn test_track(identifier: &str) -> Track {
         Track {
@@ -1052,6 +1181,7 @@ mod tests {
         };
         session.players.insert(guild, player);
         drop(sessions);
+        store.inner.player_count.fetch_add(1, Ordering::AcqRel);
         (store, id, guild)
     }
 
@@ -1154,12 +1284,19 @@ mod tests {
 
     #[test]
     fn total_session_limit_rejects_new_entries_without_eviction() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        let _guard = rt.enter();
         let store = SessionStore::new_with_claim_lapse_and_limits(
             vec![],
             10_000,
             SessionLimits {
                 max_sessions: 2,
                 max_resumable_sessions: 2,
+                max_players: 1_024,
+                max_players_per_session: 32,
             },
         );
         assert!(store.create_with_id("a", 1, None, true, 60));
@@ -1204,6 +1341,8 @@ mod tests {
             SessionLimits {
                 max_sessions: 2,
                 max_resumable_sessions: 1,
+                max_players: 1_024,
+                max_players_per_session: 32,
             },
         );
         assert!(store.create_with_id("pause", 1, None, true, 60));
@@ -1261,12 +1400,19 @@ mod tests {
 
     #[test]
     fn detach_at_retained_capacity_discards_only_disconnecting_live() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        let _guard = rt.enter();
         let store = SessionStore::new_with_claim_lapse_and_limits(
             vec![],
             10_000,
             SessionLimits {
                 max_sessions: 3,
                 max_resumable_sessions: 2,
+                max_players: 1_024,
+                max_players_per_session: 32,
             },
         );
         assert!(store.create_with_id("r1", 1, None, true, 60));
@@ -1295,5 +1441,209 @@ mod tests {
             Some(SessionState::Claimed { connection: 5 })
         );
         assert!(store.create_with_id("extra", 4, None, false, 60));
+    }
+
+    #[test]
+    fn concurrent_player_limit_admission_is_atomic() {
+        let store = Arc::new(SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 10,
+                max_resumable_sessions: 10,
+                max_players: 2,
+                max_players_per_session: 8,
+            },
+        ));
+        assert!(store.create_with_id("s", 1, None, false, 60));
+        const REQUESTS: u32 = 16;
+        let barrier = Arc::new(Barrier::new(REQUESTS as usize));
+        let mut joins = Vec::new();
+        for guild in 1..=REQUESTS {
+            let store = store.clone();
+            let barrier = barrier.clone();
+            joins.push(std::thread::spawn(move || {
+                barrier.wait();
+                let update = player_update(r#"{"volume":10}"#);
+                store.patch_player("s", guild as u64, &update, false, "/p")
+            }));
+        }
+        let mut accepted = 0u32;
+        let mut rejected = 0u32;
+        for join in joins {
+            match join.join().expect("player request") {
+                Ok(_) => accepted += 1,
+                Err(error) => {
+                    assert_eq!(error.status, 503, "unexpected player error {error:?}");
+                    rejected += 1;
+                }
+            }
+        }
+        assert_eq!(accepted, 2, "global player budget must admit exactly 2");
+        assert_eq!(rejected, REQUESTS - 2, "rejections must not leak players");
+        assert_eq!(store.stats_live(), (2, 0));
+
+        let mut occupied: Vec<u64> = (1..=REQUESTS)
+            .map(u64::from)
+            .filter(|guild| store.get_player("s", *guild, "/p").is_ok())
+            .collect();
+        occupied.sort_unstable();
+        assert_eq!(occupied.len(), 2);
+        let kept = occupied[1];
+        assert!(store.destroy_player("s", occupied[0], "/p").unwrap());
+        assert!(
+            store.get_player("s", kept, "/p").is_ok(),
+            "destroying one player disturbed the other"
+        );
+        assert_eq!(store.stats_live(), (1, 0));
+
+        // Capacity is released after deletion: a new guild can be admitted.
+        let update = player_update(r#"{"volume":11}"#);
+        assert!(store.patch_player("s", 99, &update, false, "/p").is_ok());
+        assert_eq!(store.stats_live(), (2, 0));
+    }
+
+    #[test]
+    fn reserve_without_runtime_rolls_back_to_resumable() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("rt");
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 10,
+                max_resumable_sessions: 10,
+                max_players: 1_024,
+                max_players_per_session: 32,
+            },
+        );
+        {
+            let _guard = rt.enter();
+            assert!(store.create_with_id("s", 1, None, true, 60));
+            assert!(store.detach("s", 0));
+            assert!(matches!(
+                store.get("s").map(|entry| entry.state),
+                Some(SessionState::Resumable { .. })
+            ));
+        }
+        // Outside a runtime, arming a claim-lapse timer is impossible. The
+        // claim must not remain Claimed; it rolls back to Resumable.
+        assert!(
+            !store.reserve_resume("s", 2),
+            "claim armed without a runtime"
+        );
+        let state = store.get("s").map(|entry| entry.state);
+        assert!(
+            matches!(state, Some(SessionState::Resumable { .. })),
+            "failed claim left {state:?}"
+        );
+    }
+
+    #[test]
+    fn rollback_without_runtime_removes_claimed_session() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("rt");
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 10,
+                max_resumable_sessions: 10,
+                max_players: 1_024,
+                max_players_per_session: 32,
+            },
+        );
+        {
+            let _guard = rt.enter();
+            assert!(store.create_with_id("s", 1, None, true, 60));
+            assert!(store.detach("s", 0));
+            assert!(store.reserve_resume("s", 2));
+            assert!(matches!(
+                store.get("s").map(|entry| entry.state),
+                Some(SessionState::Claimed { connection: 2 })
+            ));
+        }
+        // Outside a runtime the rollback cannot arm a new expiry. It must not
+        // leave Claimed with the fired claim-lapse timer; remove the entry.
+        assert!(!store.rollback_resume("s", 2));
+        assert!(
+            store.get("s").is_none(),
+            "failed rollback left a claimed entry: {:?}",
+            store.get("s").map(|entry| entry.state)
+        );
+    }
+
+    #[test]
+    fn detach_without_runtime_rolls_back_to_live() {
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 10,
+                max_resumable_sessions: 10,
+                max_players: 1_024,
+                max_players_per_session: 32,
+            },
+        );
+        assert!(store.create_with_id("s", 1, None, true, 60));
+        // A Live resumable session has no timer to arm while detaching; with no
+        // runtime this must fail closed and roll back to Live, not retain.
+        assert!(
+            !store.detach("s", 0),
+            "detach armed a timer without a runtime"
+        );
+        let state = store.get("s").map(|entry| entry.state);
+        assert!(
+            matches!(state, Some(SessionState::Live { owner: 0 })),
+            "rollback lost Live state: {state:?}"
+        );
+    }
+
+    fn player_update(json: &str) -> PlayerUpdate {
+        serde_json::from_str(json).expect("player update json")
+    }
+
+    #[test]
+    fn player_limits_are_atomic_released_and_voice_failures_leak_nothing() {
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 10,
+                max_resumable_sessions: 10,
+                max_players: 2,
+                max_players_per_session: 1,
+            },
+        );
+        for id in ["a", "b", "c"] {
+            assert!(store.create_with_id(id, 1, None, false, 60));
+        }
+        let volume = player_update(r#"{"volume":10}"#);
+        assert!(store.patch_player("a", 1, &volume, false, "/p").is_ok());
+        let err = store
+            .patch_player("a", 2, &volume, false, "/p")
+            .unwrap_err();
+        assert_eq!(err.status, 503);
+        assert!(store.patch_player("b", 1, &volume, false, "/p").is_ok());
+        let err = store
+            .patch_player("c", 1, &volume, false, "/p")
+            .unwrap_err();
+        assert_eq!(err.status, 503);
+
+        let voice = player_update(
+            r#"{"voice":{"token":"t","endpoint":"e","sessionId":"s","channelId":"c"}}"#,
+        );
+        let err = store.patch_player("c", 9, &voice, false, "/p").unwrap_err();
+        assert_eq!(err.status, 500);
+        assert!(store.get_player("c", 9, "/p").is_err());
+
+        assert!(store.destroy_player("a", 1, "/p").unwrap());
+        assert!(store.patch_player("c", 1, &volume, false, "/p").is_ok());
+        assert!(store.shutdown_session("b"));
+        assert!(store.patch_player("a", 1, &volume, false, "/p").is_ok());
     }
 }

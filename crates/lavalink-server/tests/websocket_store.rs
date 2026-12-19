@@ -39,8 +39,8 @@ fn state(store: &SessionStore, id: &str) -> Option<SessionState> {
     store.get(id).map(|entry| entry.state)
 }
 
-#[test]
-fn wt25_stale_and_duplicate_close() {
+#[tokio::test]
+async fn wt25_stale_and_duplicate_close() {
     let store = SessionStore::new(vec![]);
     assert!(store.create_with_id("s25", 1, None, true, 60));
     // A closes (conn 0 owner from test seam); B resumes with conn 2.
@@ -84,8 +84,8 @@ fn wt25_stale_and_duplicate_close() {
     ));
 }
 
-#[test]
-fn wt25_stale_close_after_b_to_c_resume() {
+#[tokio::test]
+async fn wt25_stale_close_after_b_to_c_resume() {
     let store = SessionStore::new(vec![]);
     assert!(store.create_with_id("s25d", 1, None, true, 60));
     assert!(store.detach("s25d", 0));
@@ -101,8 +101,8 @@ fn wt25_stale_close_after_b_to_c_resume() {
     );
 }
 
-#[test]
-fn wt26_serial_orders_of_close_and_resume() {
+#[tokio::test]
+async fn wt26_serial_orders_of_close_and_resume() {
     // All 6 serial orders of detach(A=1), reserve(B=2), commit(B=2).
     let ops = ["detach", "reserve", "commit"];
     for a in 0..3 {
@@ -158,14 +158,16 @@ fn wt26_serial_orders_of_close_and_resume() {
     }
 }
 
-#[test]
-fn wt38_capacity_exhaustion_rejects_close_without_eviction() {
+#[tokio::test]
+async fn wt38_capacity_exhaustion_rejects_new_session_without_eviction() {
     let store = SessionStore::new_with_claim_lapse_and_limits(
         vec![],
         10_000,
         SessionLimits {
             max_sessions: 1,
             max_resumable_sessions: 1,
+            max_players: 1_024,
+            max_players_per_session: 32,
         },
     );
     assert!(store.create_with_id("s26-cap", 1, None, true, 60));
@@ -216,6 +218,51 @@ fn wt38_capacity_exhaustion_rejects_close_without_eviction() {
     );
 }
 
+#[tokio::test]
+async fn wt38_resume_at_capacity_succeeds_without_eviction() {
+    let store = SessionStore::new_with_claim_lapse_and_limits(
+        vec![],
+        10_000,
+        SessionLimits {
+            max_sessions: 2,
+            max_resumable_sessions: 1,
+            max_players: 1_024,
+            max_players_per_session: 32,
+        },
+    );
+    assert!(store.create_with_id("cap-a", 1, None, true, 60));
+    assert!(store.seed_player_track("cap-a", 1, track(1)));
+    // A is resumable; B is live and counts against the total-session budget.
+    assert!(store.detach("cap-a", 0));
+    assert!(store.create_with_id("cap-b", 1, None, false, 60));
+    assert!(matches!(
+        state(&store, "cap-a"),
+        Some(SessionState::Resumable { .. })
+    ));
+    assert!(matches!(
+        state(&store, "cap-b"),
+        Some(SessionState::Live { .. })
+    ));
+
+    // Resuming A does not create a session or evict B; it only moves A to
+    // Claimed, so the total stays at the limit.
+    assert!(store.reserve_resume("cap-a", 2));
+    assert!(store.commit_resume("cap-a", 2).is_some());
+    assert_eq!(
+        state(&store, "cap-a"),
+        Some(SessionState::Live { owner: 2 })
+    );
+    assert!(store.get("cap-b").is_some(), "B was evicted at capacity");
+    assert!(store
+        .get("cap-b")
+        .is_some_and(|e| matches!(e.state, SessionState::Live { .. })));
+
+    // A new session is still rejected without touching either existing session.
+    assert!(!store.create_with_id("cap-c", 1, None, false, 60));
+    assert!(store.get("cap-a").is_some());
+    assert!(store.get("cap-b").is_some());
+}
+
 #[test]
 fn wt38_concurrent_creation_respects_total_session_boundary() {
     let store = SessionStore::new_with_claim_lapse_and_limits(
@@ -224,6 +271,8 @@ fn wt38_concurrent_creation_respects_total_session_boundary() {
         SessionLimits {
             max_sessions: 4,
             max_resumable_sessions: 4,
+            max_players: 1_024,
+            max_players_per_session: 32,
         },
     );
     assert!(store.create_with_id("seed", 1, None, true, 60));
@@ -261,9 +310,10 @@ fn wt38_concurrent_creation_respects_total_session_boundary() {
     }
 }
 
-#[test]
-fn wt26_barrier_stress_close_vs_resume() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wt26_barrier_stress_close_vs_resume() {
     let store = Arc::new(SessionStore::new(vec![]));
+    let handle = tokio::runtime::Handle::current();
     for round in 0..1000u64 {
         let id = format!("stress-{round}");
         assert!(store.create_with_id(&id, 1, None, true, 60));
@@ -271,22 +321,26 @@ fn wt26_barrier_stress_close_vs_resume() {
         let s1 = store.clone();
         let id1 = id.clone();
         let b1 = barrier.clone();
+        let handle1 = handle.clone();
         let t1 = std::thread::spawn(move || {
             b1.wait();
-            s1.detach(&id1, 0)
+            handle1.block_on(async { s1.detach(&id1, 0) })
         });
         let s2 = store.clone();
         let id2 = id.clone();
         let b2 = barrier.clone();
+        let handle2 = handle.clone();
         let t2 = std::thread::spawn(move || {
             b2.wait();
-            let claimed = s2.reserve_resume(&id2, 2);
-            let committed = if claimed {
-                s2.commit_resume(&id2, 2).is_some()
-            } else {
-                false
-            };
-            (claimed, committed)
+            handle2.block_on(async {
+                let claimed = s2.reserve_resume(&id2, 2);
+                let committed = if claimed {
+                    s2.commit_resume(&id2, 2).is_some()
+                } else {
+                    false
+                };
+                (claimed, committed)
+            })
         });
         let detached = t1.join().unwrap();
         let (claimed, committed) = t2.join().unwrap();
@@ -305,8 +359,8 @@ fn wt26_barrier_stress_close_vs_resume() {
     }
 }
 
-#[test]
-fn wt23_wt24_rest_access_is_live_only() {
+#[tokio::test]
+async fn wt23_wt24_rest_access_is_live_only() {
     let store = SessionStore::new(vec![]);
     assert!(store.create_with_id("s23", 1, None, true, 60));
     let path = "/v4/sessions/s23";
@@ -410,8 +464,8 @@ async fn rollback_and_claim_lapse_restore_resumable() {
     assert_eq!(state(&store, "srb"), Some(SessionState::Live { owner: 8 }));
 }
 
-#[test]
-fn wt27_stats_live_excludes_resumable() {
+#[tokio::test]
+async fn wt27_stats_live_excludes_resumable() {
     let store = SessionStore::new(vec![]);
     assert!(store.create_with_id("s27", 1, None, true, 60));
     assert!(store.seed_player_track("s27", 1, track(0)));

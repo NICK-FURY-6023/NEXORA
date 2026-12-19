@@ -296,12 +296,12 @@ async fn player_create_get_delete_and_list() {
     assert!(reply.2["track"].is_null());
     assert_eq!(reply.2["state"]["position"], 0);
     assert_eq!(reply.2["state"]["connected"], false);
-    assert_eq!(ctx.state.sessions.media_connection_count(&session), 1);
+    assert_eq!(ctx.state.sessions.media_connection_count(&session), 0);
 
     let reply = ctx.get_player(&session, "123").await;
     assert_eq!(reply.0, StatusCode::OK);
     assert_eq!(reply.2["volume"], 35);
-    assert_eq!(ctx.state.sessions.media_connection_count(&session), 1);
+    assert_eq!(ctx.state.sessions.media_connection_count(&session), 0);
 
     let reply = ctx.get_players(&session).await;
     assert_eq!(reply.0, StatusCode::OK);
@@ -592,7 +592,7 @@ async fn media_connection_side_effect_on_patch_and_get() {
         .patch_player(&session, "999", r#"{"volume":20}"#, None)
         .await;
     assert_eq!(reply.0, StatusCode::OK);
-    assert_eq!(ctx.state.sessions.media_connection_count(&session), 1);
+    assert_eq!(ctx.state.sessions.media_connection_count(&session), 0);
 
     let reply = ctx
         .patch_player(
@@ -609,7 +609,7 @@ async fn media_connection_side_effect_on_patch_and_get() {
     assert_eq!(reply.0, StatusCode::OK);
     assert_eq!(reply.2["volume"], 20);
     assert_eq!(reply.2["voice"]["token"], "");
-    assert_eq!(ctx.state.sessions.media_connection_count(&session), 1);
+    assert_eq!(ctx.state.sessions.media_connection_count(&session), 0);
 }
 
 #[tokio::test]
@@ -645,7 +645,7 @@ async fn voice_failure_preserves_prior_volume_and_filters() {
 }
 
 #[tokio::test]
-async fn voice_failure_creates_player_before_500() {
+async fn voice_failure_leaves_no_player() {
     let ctx = TestCtx::new();
     let session = ctx.create("s-voice-create", true, 60);
 
@@ -659,13 +659,10 @@ async fn voice_failure_creates_player_before_500() {
         .await;
     assert_eq!(reply.0, StatusCode::INTERNAL_SERVER_ERROR);
 
-    // The player is created before the voice attempt; the failed voice applies
-    // no fields, so it remains with defaults.
+    // Failed voice must not allocate a player or media state.
     let reply = ctx.get_player(&session, "555").await;
-    assert_eq!(reply.0, StatusCode::OK);
-    assert_eq!(reply.2["volume"], 100);
-    assert!(reply.2["track"].is_null());
-    assert_eq!(ctx.state.sessions.media_connection_count(&session), 1);
+    assert_eq!(reply.0, StatusCode::NOT_FOUND);
+    assert_eq!(ctx.state.sessions.media_connection_count(&session), 0);
 }
 
 #[tokio::test]

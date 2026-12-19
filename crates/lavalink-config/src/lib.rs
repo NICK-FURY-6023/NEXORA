@@ -27,6 +27,9 @@ pub struct WsConfig {
     pub max_connections: usize,
     pub max_sessions: usize,
     pub max_resumable_sessions: usize,
+    pub max_players: usize,
+    pub max_players_per_session: usize,
+    pub max_inbound_messages: u32,
     pub writer_queue_messages: usize,
     pub writer_queue_bytes: usize,
     pub slow_client_ms: u64,
@@ -48,6 +51,9 @@ impl Default for WsConfig {
             max_connections: 256,
             max_sessions: 10_000,
             max_resumable_sessions: 2_000,
+            max_players: 1_024,
+            max_players_per_session: 32,
+            max_inbound_messages: 64,
             writer_queue_messages: 256,
             writer_queue_bytes: 1024 * 1024,
             slow_client_ms: 10_000,
@@ -121,6 +127,32 @@ impl WsConfig {
                     .to_owned(),
             );
         }
+        let max_players = bounded_u64(
+            "LAVALINK_MAX_PLAYERS",
+            get,
+            d.max_players as u64,
+            1,
+            1_000_000,
+        )? as usize;
+        let max_players_per_session = bounded_u64(
+            "LAVALINK_MAX_PLAYERS_PER_SESSION",
+            get,
+            d.max_players_per_session as u64,
+            1,
+            1_000_000,
+        )? as usize;
+        if max_players_per_session > max_players {
+            return Err(
+                "LAVALINK_MAX_PLAYERS_PER_SESSION must not exceed LAVALINK_MAX_PLAYERS".to_owned(),
+            );
+        }
+        let max_inbound_messages = bounded_u64(
+            "LAVALINK_WS_MAX_INBOUND_MESSAGES",
+            get,
+            d.max_inbound_messages as u64,
+            1,
+            1_000_000,
+        )? as u32;
         let writer_queue_messages = bounded_u64(
             "LAVALINK_WS_WRITER_QUEUE_MESSAGES",
             get,
@@ -215,6 +247,9 @@ impl WsConfig {
             max_connections,
             max_sessions,
             max_resumable_sessions,
+            max_players,
+            max_players_per_session,
+            max_inbound_messages,
             writer_queue_messages,
             writer_queue_bytes,
             slow_client_ms,
@@ -311,6 +346,9 @@ mod tests {
         assert_eq!(d.max_connections, 256);
         assert_eq!(d.max_sessions, 10_000);
         assert_eq!(d.max_resumable_sessions, 2_000);
+        assert_eq!(d.max_players, 1_024);
+        assert_eq!(d.max_players_per_session, 32);
+        assert_eq!(d.max_inbound_messages, 64);
         assert_eq!(d.auth_max_failures, 10);
         assert_eq!(d.auth_window_secs, 300);
         assert_eq!(d.ping_interval_secs, 30);
