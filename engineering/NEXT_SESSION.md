@@ -47,3 +47,8 @@ Ahead/behind before remediation commit: 6 local / 0 remote.
 
 - Engineering: READY_FOR_HERMES_REVIEW (with documented F2/F3 residuals).
 - GitHub synchronization: PENDING_APPROVAL (local commit not pushed).
+
+## Recorded remediation commit
+
+- Remediation code/tests/CI/reports commit:
+  `bd4377d615f9ebfc2046c887e604fc58bb8db4a4` (local only; not pushed).

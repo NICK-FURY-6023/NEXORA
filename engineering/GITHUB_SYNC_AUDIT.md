@@ -310,3 +310,5 @@ printed.
 - Push authorization: still `PENDING_APPROVAL`. No push performed.
 - Current classification after local commit: `LOCAL_AHEAD` (7 local commits ahead
   of `ff7328e`, 0 remote-only), not `SYNCED`.
+- Remediation code commit (includes tests, CI workflow, and reports):
+  `bd4377d615f9ebfc2046c887e604fc58bb8db4a4`.
