@@ -24,7 +24,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{
     handlers::stats_payload,
-    session_store::ConnId,
+    session_store::{ConnId, SessionIdError},
     state::{AppState, ConnectionSlot},
 };
 
@@ -290,6 +290,10 @@ async fn run_connection(
         },
         None => match state.sessions.create(user_id, client_name, conn) {
             Ok(id) => (id, false, None),
+            Err(SessionIdError::CapacityExhausted) => {
+                send_close(&mut socket, slow, CLOSE_POLICY).await;
+                return;
+            }
             Err(_) => {
                 send_close(&mut socket, slow, CLOSE_INTERNAL).await;
                 return;

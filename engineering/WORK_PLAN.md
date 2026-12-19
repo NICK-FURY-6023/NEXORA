@@ -22,9 +22,10 @@ Functional HEAD: `1584653585a348fe4e5b4c916f31525f222f438e`
 | WP-08 | Claude | DEF-07A: `getrandom` 0.3.4, rejection-sampled IDs, bounded retries, fail-closed, tests/docs | DONE (pending independent review) |
 | WP-09 | Codex (external) | Read-only independent QA review of `ff7328e..1584653` | WAITING â€” agent unavailable in harness |
 | WP-10 | Hermes (external) | Read-only security review of `1584653` and CSPRNG proposal | WAITING â€” agent unavailable in harness |
-| WP-11 | Codex (assigned, no artifact) | DEF-06F: total/resumable session limit design and bounded admission | OPEN — no Codex work delivered |
+| WP-11 | Codex (artifact) / Claude (integration) | DEF-06F total/resumable limits | INTEGRATED (pending independent review) |
 | WP-12 | Claude | DEF-04C: bounded create-collision retry | OPEN (low) |
 | WP-13 | Claude | DEF-06G decision: keep inactive or implement idle timeout | DEFERRED |
+| WP-15 | Codex + Hermes | Independent review of DEF-06F final SHA | WAITING — not invocable in harness |
 | WP-14 | Claude | Push approved commits to `feature/lavalink-rust-migration` | BLOCKED ON PUSH APPROVAL |
 | WP-15 | Claude | Fresh oracle differential if requested | NOT RUN |
 

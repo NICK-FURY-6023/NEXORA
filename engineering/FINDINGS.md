@@ -16,7 +16,7 @@ unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
 | DEF-06A | Unbounded auth failure map | FIXED (f9aade1) | prune + 1024-IP cap, fail-closed; WT-35 |
 | DEF-06B | Config validation for zero/extreme values | FIXED (f9aade1) | `WsConfig::parse` bounds; config unit tests |
 | DEF-06C | Writer byte-budget race | FIXED (f9aade1) | CAS loop in `enqueue`; concurrent WT-36 |
-| DEF-06F | Total/resumable session limits | OPEN | `max_connections` caps live WS connections, not retained resumable sessions |
+| DEF-06F | Total/resumable session limits | INTEGRATED (pending independent review) | configurable `max_sessions`/`max_resumable_sessions`; store-mutex admission; Claimed counts; no eviction; capacity release; WT-38 tests; contract `engineering/DEF-06F_CONTRACT.md` |
 | DEF-06G | Idle timeout | CONFIGURED-BUT-INACTIVE (approved) | documented in contract; no active enforcement |
 | DEF-06D/E/H/I/J | Remaining hardening items | NEEDS DEFINITION | not specified in current revalidation scope |
 | DEF-07A | Predictable LCG session IDs | FIXED (approved) | `getrandom = "=0.3.4"` runtime dep; 16 chars `[a-z0-9]`, rejection sampling (<252), 256 bounded retries, fail-closed `SessionIdError`; WS closes 1011; unit tests |
@@ -30,8 +30,16 @@ unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
   256 collision retries, fail-closed; no weak fallback. Unit tests cover shape,
   rejection sampling, entropy failure, collision exhaustion; WT-28 covers
   uniqueness and create/resume.
-- Codex session-capacity work: no patch, branch, worktree or handoff artifact
-  exists; nothing to integrate. DEF-06F remains OPEN.
+- DEF-06F Codex capacity artifact integrated after independent diff review on
+  top of `f4278e9`. Review findings resolved by Claude: `sessions()` and
+  `create_with_generator` were made private again (they exposed a mutable
+  `MutexGuard` of the whole store and a test-only seam as public API); the two
+  duplicate CSPRNG integration tests were removed (unit tests already cover
+  the seam); the concurrent-capacity test was rewritten against public APIs.
+  Atomic admission, no eviction, Claimed retention, release paths and resume
+  behavior verified. Open human decisions: pre-upgrade 503 vs post-upgrade
+  close 1008, and dropping the disconnecting session when retained capacity
+  is full. WS 1008 close is not yet driven end-to-end.
 - Independent Codex/Hermes review not invocable in this harness; not claimed.
 - Evidence here is source + unit/integration tests; manual runtime/oracle
   evidence was not rerun.

@@ -147,6 +147,7 @@ impl SessionEntry {
 pub enum SessionIdError {
     Entropy,
     CollisionExhausted,
+    CapacityExhausted,
 }
 
 impl std::fmt::Display for SessionIdError {
@@ -154,6 +155,7 @@ impl std::fmt::Display for SessionIdError {
         match self {
             Self::Entropy => f.write_str("OS entropy unavailable for session id"),
             Self::CollisionExhausted => f.write_str("session id collision retries exhausted"),
+            Self::CapacityExhausted => f.write_str("session capacity exhausted"),
         }
     }
 }
@@ -186,6 +188,17 @@ fn sample_session_id(
 #[derive(Debug)]
 pub enum MediaError {
     VoiceNotImplemented,
+}
+
+/// Explicit cardinality limits for DEF-06F.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionLimits {
+    /// Maximum total sessions across Live, Claimed and Resumable states.
+    pub max_sessions: usize,
+    /// Maximum entries counted against the retained-session budget.
+    /// Both Claimed and Resumable are counted so reserve/rollback cannot
+    /// transiently release capacity.
+    pub max_resumable_sessions: usize,
 }
 
 pub struct MediaConnection;
@@ -284,6 +297,7 @@ struct SessionInner {
     next_generation: AtomicU64,
     claim_lapse_ms: u64,
     disabled_filters: Vec<String>,
+    limits: SessionLimits,
 }
 
 fn live_session_mut<'a>(
@@ -306,6 +320,21 @@ impl SessionStore {
     }
 
     pub fn new_with_claim_lapse(enabled_filters: Vec<String>, claim_lapse_ms: u64) -> Self {
+        Self::new_with_claim_lapse_and_limits(
+            enabled_filters,
+            claim_lapse_ms,
+            SessionLimits {
+                max_sessions: 10_000,
+                max_resumable_sessions: 2_000,
+            },
+        )
+    }
+
+    pub fn new_with_claim_lapse_and_limits(
+        enabled_filters: Vec<String>,
+        claim_lapse_ms: u64,
+        limits: SessionLimits,
+    ) -> Self {
         let disabled_filters = DEFAULT_FILTERS
             .iter()
             .filter(|name| !enabled_filters.iter().any(|enabled| enabled == *name))
@@ -318,6 +347,7 @@ impl SessionStore {
                 next_generation: AtomicU64::new(0),
                 claim_lapse_ms,
                 disabled_filters,
+                limits,
             }),
         }
     }
@@ -405,6 +435,9 @@ impl SessionStore {
         for _ in 0..MAX_COLLISION_ATTEMPTS {
             let id = generate()?;
             let mut sessions = self.sessions();
+            if sessions.len() >= self.inner.limits.max_sessions {
+                return Err(SessionIdError::CapacityExhausted);
+            }
             if sessions.contains_key(&id) {
                 continue;
             }
@@ -445,6 +478,9 @@ impl SessionStore {
     ) -> bool {
         let id = id.into();
         let mut sessions = self.sessions();
+        if sessions.len() >= self.inner.limits.max_sessions {
+            return false;
+        }
         if sessions.contains_key(&id) {
             return false;
         }
@@ -502,17 +538,38 @@ impl SessionStore {
         let mut old_timer = None;
         {
             let mut sessions = self.sessions();
-            let Some(session) = sessions.get_mut(id) else {
+            let owner_matches = sessions.get(id).is_some_and(
+                |session| matches!(session.state, SessionState::Live { owner } if owner == conn),
+            );
+            if !owner_matches {
                 return false;
-            };
+            }
+            let resumable_count = sessions
+                .values()
+                .filter(|session| {
+                    matches!(
+                        session.state,
+                        SessionState::Resumable { .. } | SessionState::Claimed { .. }
+                    )
+                })
+                .count();
+            let session = sessions.get_mut(id).expect("owner-checked live session");
             match session.state {
                 SessionState::Live { owner } if owner == conn => {
                     acted = true;
                     if session.resumable {
-                        let generation = self.next_generation();
-                        session.state = SessionState::Resumable { generation };
-                        old_timer = session.timer.take();
-                        arm = Some((session.resume_timeout, generation));
+                        if resumable_count >= self.inner.limits.max_resumable_sessions {
+                            acted = false;
+                            let Some(entry) = sessions.remove(id) else {
+                                unreachable!("live session exists in detach");
+                            };
+                            old_timer = entry.timer;
+                        } else {
+                            let generation = self.next_generation();
+                            session.state = SessionState::Resumable { generation };
+                            old_timer = session.timer.take();
+                            arm = Some((session.resume_timeout, generation));
+                        }
                     } else if let Some(entry) = sessions.remove(id) {
                         old_timer = entry.timer;
                     }
@@ -1074,5 +1131,107 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, SessionIdError::CollisionExhausted);
         assert_eq!(attempts, MAX_COLLISION_ATTEMPTS);
+    }
+
+    #[test]
+    fn total_session_limit_rejects_new_entries_without_eviction() {
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 2,
+                max_resumable_sessions: 2,
+            },
+        );
+        assert!(store.create_with_id("a", 1, None, true, 60));
+        assert!(store.create_with_id("b", 1, None, false, 60));
+        assert!(!store.create_with_id("c", 1, None, true, 60));
+        assert!(store.get("c").is_none());
+        assert!(store.get("a").is_some());
+        assert!(store.get("b").is_some());
+
+        let err = store
+            .create_with_generator(1, None, 1, || Ok("c".to_owned()))
+            .unwrap_err();
+        assert_eq!(err, SessionIdError::CapacityExhausted);
+        assert!(store.get("c").is_none());
+
+        // Claimed remains counted; resume does not free a capacity slot.
+        assert!(store.detach("a", 0));
+        assert!(store.reserve_resume("a", 9));
+        assert_eq!(
+            store.get("a").map(|entry| entry.state),
+            Some(SessionState::Claimed { connection: 9 })
+        );
+        assert!(!store.create_with_id("c", 1, None, false, 60));
+        assert!(store.commit_resume("a", 9).is_some());
+        assert!(!store.create_with_id("c", 1, None, false, 60));
+
+        // Expiry releases capacity.
+        assert!(store
+            .create_with_generator(1, None, 1, || Ok("c".to_owned()))
+            .is_err());
+        assert!(store.shutdown_session("b"));
+        assert!(store
+            .create_with_generator(1, None, 1, || Ok("c".to_owned()))
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn wt38_resumable_capacity_preserves_live_without_eviction() {
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 2,
+                max_resumable_sessions: 1,
+            },
+        );
+        assert!(store.create_with_id("pause", 1, None, true, 60));
+        assert!(store.create_with_id("live", 1, None, true, 60));
+        assert!(store.seed_player_track("pause", 7, test_track("old")));
+        assert!(store.seed_player_track("live", 8, test_track("live-track")));
+        let pause_timer_before = store.get("pause").and_then(|entry| entry.timer);
+        assert!(store.detach("pause", 0));
+        let paused = store
+            .get("pause")
+            .and_then(|entry| entry.timer)
+            .expect("resumable timer");
+        assert!(matches!(
+            store.get("pause").map(|entry| entry.state),
+            Some(SessionState::Resumable { .. })
+        ));
+        assert!(pause_timer_before.is_none());
+
+        assert!(!store.detach("live", 1));
+        assert_eq!(
+            store.get("live").map(|entry| entry.state),
+            Some(SessionState::Live { owner: 0 })
+        );
+        assert!(store.is_live_owned_by("live", 0));
+        assert_eq!(store.track_players("live"), vec![(8, 0)]);
+        assert!(matches!(
+            store.get("pause").map(|entry| entry.state),
+            Some(SessionState::Resumable { .. })
+        ));
+        let _ = paused;
+        assert_eq!(store.stats_live(), (1, 1));
+
+        assert!(store.reserve_resume("pause", 9));
+        assert_eq!(
+            store.get("pause").map(|entry| entry.state),
+            Some(SessionState::Claimed { connection: 9 })
+        );
+        assert!(store.commit_resume("pause", 9).is_some());
+        assert!(store.detach("pause", 9));
+        let _ = store.expire(
+            "pause",
+            match store.get("pause").map(|entry| entry.state) {
+                Some(SessionState::Resumable { generation }) => generation,
+                other => panic!("expected resumable, got {other:?}"),
+            },
+        );
+        assert!(store.get("pause").is_none());
+        assert!(store.create_with_id("replacement", 1, None, true, 60));
     }
 }

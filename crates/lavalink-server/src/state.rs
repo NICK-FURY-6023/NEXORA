@@ -152,9 +152,13 @@ fn prune_auth_failures(
 
 impl AppState {
     pub fn new(config: Config) -> Self {
-        let sessions = Arc::new(SessionStore::new_with_claim_lapse(
+        let sessions = Arc::new(SessionStore::new_with_claim_lapse_and_limits(
             config.filters.clone(),
             config.ws.claim_lapse_ms,
+            crate::session_store::SessionLimits {
+                max_sessions: config.ws.max_sessions,
+                max_resumable_sessions: config.ws.max_resumable_sessions,
+            },
         ));
         let (shutdown_tx, _) = watch::channel(false);
         Self {

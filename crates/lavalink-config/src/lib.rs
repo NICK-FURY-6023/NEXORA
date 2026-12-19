@@ -25,6 +25,8 @@ pub const DEFAULT_FILTERS: &[&str] = &[
 #[derive(Debug, Clone)]
 pub struct WsConfig {
     pub max_connections: usize,
+    pub max_sessions: usize,
+    pub max_resumable_sessions: usize,
     pub writer_queue_messages: usize,
     pub writer_queue_bytes: usize,
     pub slow_client_ms: u64,
@@ -44,6 +46,8 @@ impl Default for WsConfig {
     fn default() -> Self {
         Self {
             max_connections: 256,
+            max_sessions: 10_000,
+            max_resumable_sessions: 2_000,
             writer_queue_messages: 256,
             writer_queue_bytes: 1024 * 1024,
             slow_client_ms: 10_000,
@@ -97,6 +101,26 @@ impl WsConfig {
             1,
             65_536,
         )? as usize;
+        let max_sessions = bounded_u64(
+            "LAVALINK_WS_MAX_SESSIONS",
+            get,
+            d.max_sessions as u64,
+            1,
+            1_000_000,
+        )? as usize;
+        let max_resumable_sessions = bounded_u64(
+            "LAVALINK_WS_MAX_RESUMABLE_SESSIONS",
+            get,
+            d.max_resumable_sessions as u64,
+            1,
+            1_000_000,
+        )? as usize;
+        if max_resumable_sessions > max_sessions {
+            return Err(
+                "LAVALINK_WS_MAX_RESUMABLE_SESSIONS must not exceed LAVALINK_WS_MAX_SESSIONS"
+                    .to_owned(),
+            );
+        }
         let writer_queue_messages = bounded_u64(
             "LAVALINK_WS_WRITER_QUEUE_MESSAGES",
             get,
@@ -189,6 +213,8 @@ impl WsConfig {
         )?;
         Ok(Self {
             max_connections,
+            max_sessions,
+            max_resumable_sessions,
             writer_queue_messages,
             writer_queue_bytes,
             slow_client_ms,
@@ -283,6 +309,8 @@ mod tests {
     fn defaults_and_zero_or_extreme_values() {
         let d = parse_ws(&[]).expect("defaults");
         assert_eq!(d.max_connections, 256);
+        assert_eq!(d.max_sessions, 10_000);
+        assert_eq!(d.max_resumable_sessions, 2_000);
         assert_eq!(d.auth_max_failures, 10);
         assert_eq!(d.auth_window_secs, 300);
         assert_eq!(d.ping_interval_secs, 30);
@@ -307,6 +335,23 @@ mod tests {
                 "{key}=u64::MAX"
             );
         }
+        assert!(parse_ws(&[("LAVALINK_WS_MAX_SESSIONS", "0")]).is_err());
+        assert!(parse_ws(&[("LAVALINK_WS_MAX_SESSIONS", "not-a-number")]).is_err());
+        assert!(parse_ws(&[("LAVALINK_WS_MAX_RESUMABLE_SESSIONS", "0")]).is_err());
+        assert!(parse_ws(&[("LAVALINK_WS_MAX_SESSIONS", "18446744073709551615")]).is_err());
+        assert!(
+            parse_ws(&[("LAVALINK_WS_MAX_RESUMABLE_SESSIONS", "18446744073709551615")]).is_err()
+        );
+        assert!(parse_ws(&[
+            ("LAVALINK_WS_MAX_SESSIONS", "10"),
+            ("LAVALINK_WS_MAX_RESUMABLE_SESSIONS", "11"),
+        ])
+        .is_err());
+        assert!(parse_ws(&[
+            ("LAVALINK_WS_MAX_SESSIONS", "10"),
+            ("LAVALINK_WS_MAX_RESUMABLE_SESSIONS", "10"),
+        ])
+        .is_ok());
         assert!(parse_ws(&[("LAVALINK_WS_MAX_CONNECTIONS", "65537")]).is_err());
         assert!(parse_ws(&[("LAVALINK_WS_MAX_CONNECTIONS", "not-a-number")]).is_err());
         assert!(parse_ws(&[

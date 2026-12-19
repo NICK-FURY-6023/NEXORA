@@ -499,6 +499,5 @@ noted.
   are cancelled when the session transitions or is removed; direct timer
   arming also clamps to the bound, preventing timer overflow/panic and
   accumulation across repeated resume cycles. WT-37 added.
-- DEF-06F (total/resumable session cardinality) remains open: `max_connections`
-  bounds live WebSocket connections, not retained resumable sessions.
+- DEF-06F integrated (D-033): configurable total/resumable session limits, store-mutex admission, no eviction, Claimed counted, fail-closed CapacityExhausted (WS close 1008); pre-upgrade 503 and detach-drop policy remain open decisions.
 - DEF-07A fixed (D-032): CSPRNG session IDs, fail-closed create. QA-3 fixed: nested replacement track under `noReplace=true` emits no position update (WT-30b).

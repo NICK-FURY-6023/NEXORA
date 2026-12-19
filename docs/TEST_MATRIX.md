@@ -112,6 +112,7 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
 | WT-26 | close-vs-resume atomicity and concurrent claims (serial-order enumeration + barrier stress) | F-03/F-04 |
 | WT-27 | REST and WS stats count live sessions only; pause/resume transitions | F-02 |
 | WT-28 | session id `^[a-z0-9]{16}$`, uniqueness, no uppercase, concurrent creation | F-11 |
+| WT-38 | DEF-06F session cardinality limits, no eviction, claimed retention, release, concurrent boundary | DEF-06F |
 
 ## Codec / loadtracks edge cases (run-8 CODEC-01..05)
 
@@ -143,3 +144,22 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
 - DEF-07A/QA-3 (2026-12-18): WT-30b noReplace nested track selector; unit
   tests for session ID shape/rejection sampling/entropy failure/collision
   exhaustion; WT-28 concurrency. Total 109 tests.
+
+- DEF-06F (2026-12-18): configurable total/resumable session cardinality
+  (`LAVALINK_WS_MAX_SESSIONS`, `LAVALINK_WS_MAX_RESUMABLE_SESSIONS`);
+  atomically enforced in the store; `Claimed` counts against the retained
+  budget; no evictions; capacity releases on removal/expiry/shutdown. Store
+  and websocket_store coverage added; new sessions over total capacity fail
+  closed after the 101 with close `1008`; `create_with_id` rejects capacity;
+  CSPRNG collision/entropy seams now externally testable (`wt28_entropy_...`,
+  `wt28_bounded_collision_...`). WT-38 coverage is mapped to the DEF-06F
+  capacity tests; new-session 503 parity remains a separate integration
+  question. Executed WT-38 tests:
+  `wt38_capacity_exhaustion_rejects_close_without_eviction`,
+  `wt38_concurrent_creation_respects_total_session_boundary`, and
+  `wt38_resumable_capacity_preserves_live_without_eviction`.
+
+- DEF-06F integration (2026-12-19): 113 tests pass (config 2, server unit 15,
+  api_parity 10, rest_compat 18, session_player 29, websocket_slice3 29,
+  websocket_store 10). Codex artifact reviewed; public test seams reverted to
+  private; concurrent test uses public APIs. WS close 1008 not driven E2E.

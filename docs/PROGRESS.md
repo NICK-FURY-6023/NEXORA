@@ -334,3 +334,20 @@ no dependency change, no oracle run, no commit.
   api_parity 10, rest_compat 18, session_player 29, websocket_slice3 29,
   websocket_store 8); fmt, clippy -D warnings, build pass. Integration/unit
   evidence only; independent review unavailable in harness.
+
+- DEF-06F integration (2026-12-19): reviewed and integrated Codex's
+  uncommitted capacity artifact on top of `f4278e9`. Limits:
+  `LAVALINK_WS_MAX_SESSIONS` (default 10000) and
+  `LAVALINK_WS_MAX_RESUMABLE_SESSIONS` (default 2000, <= total); atomic
+  admission under the store mutex; Claimed counts against retained capacity;
+  no eviction; CapacityExhausted fails closed (WS close 1008 after upgrade);
+  capacity releases on remove/expire/shutdown. Integration review fix:
+  reverted public `#[doc(hidden)]` test seams (`sessions()`,
+  `create_with_generator`) to private, removed duplicate CSPRNG integration
+  tests, rewrote concurrent-capacity test against public APIs. Contract:
+  `engineering/DEF-06F_CONTRACT.md`. Tests: 113 passed, 0 failed (config 2,
+  server unit 15, api_parity 10, rest_compat 18, session_player 29,
+  websocket_slice3 29, websocket_store 10); fmt, clippy -D warnings, build
+  pass. Integration/unit evidence only; no independent review claimed; open
+  decisions: 503 vs 1008 and full-retained detach drop policy.
+

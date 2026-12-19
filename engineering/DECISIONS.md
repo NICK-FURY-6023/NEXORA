@@ -17,6 +17,9 @@ team-level coordination decisions for the three-agent mission.
   mission; commits remain local on `feature/lavalink-rust-migration`.
 - Team decision: do not start Slice 4; no voice/UDP/Opus/DSP/DAVE, real Discord
   Gateway, source-manager network integration, or Java plugin compatibility.
-- Team decision: DEF-06F remains OPEN (no Codex capacity work exists to
-  integrate); idle timeout/replay queue configured-but-inactive. DEF-04C and
-  DEF-07A are FIXED.
+- D-033: DEF-06F Codex capacity artifact integrated after review (contract in
+  `engineering/DEF-06F_CONTRACT.md`); public test seams reverted to private.
+- Team decision: open human decisions — pre-upgrade HTTP 503 vs post-upgrade
+  close 1008, and dropping the disconnecting live session when retained
+  capacity is full. Idle timeout/replay queue remain configured-but-inactive.
+  DEF-06F is INTEGRATED pending independent review of the final SHA.

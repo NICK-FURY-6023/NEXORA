@@ -5,7 +5,7 @@ use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
 use lavalink_protocol::{player::PlayerUpdate, Track, TrackInfo};
-use lavalink_server::session_store::{SessionState, SessionStore};
+use lavalink_server::session_store::{SessionIdError, SessionLimits, SessionState, SessionStore};
 
 fn track(position: u64) -> Track {
     Track {
@@ -155,6 +155,109 @@ fn wt26_serial_orders_of_close_and_resume() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn wt38_capacity_exhaustion_rejects_close_without_eviction() {
+    let store = SessionStore::new_with_claim_lapse_and_limits(
+        vec![],
+        10_000,
+        SessionLimits {
+            max_sessions: 1,
+            max_resumable_sessions: 1,
+        },
+    );
+    assert!(store.create_with_id("s26-cap", 1, None, true, 60));
+    assert!(store.seed_player_track("s26-cap", 1, track(17)));
+
+    // Pause succeeds: total = 1 <= max; resumable = 0 < 1.
+    assert!(store.detach("s26-cap", 0));
+    let gen = match state(&store, "s26-cap") {
+        Some(SessionState::Resumable { generation }) => generation,
+        other => panic!("expected Resumable, got {other:?}"),
+    };
+
+    // Claimed keeps the retained budget occupied; a competing new session is
+    // rejected and cannot evict the claimed session.
+    assert!(store.reserve_resume("s26-cap", 2));
+    assert!(!store.create_with_id("new", 1, None, false, 60));
+    assert!(store.get("new").is_none());
+    assert_eq!(
+        state(&store, "s26-cap"),
+        Some(SessionState::Claimed { connection: 2 })
+    );
+
+    // A failed close by a different owner is still a no-op.
+    assert!(!store.detach("s26-cap", 3));
+    assert_eq!(
+        state(&store, "s26-cap"),
+        Some(SessionState::Claimed { connection: 2 })
+    );
+
+    // A lapse/rollback produces a new generation; the original expired
+    // generation is rejected without destroying the newer entry.
+    assert!(!store.expire("s26-cap", gen));
+    assert!(store.rollback_resume("s26-cap", 2));
+    let new_gen = match state(&store, "s26-cap") {
+        Some(SessionState::Resumable { generation }) => generation,
+        other => panic!("expected Resumable, got {other:?}"),
+    };
+    assert_ne!(new_gen, gen);
+    assert!(!store.create_with_id("another", 1, None, false, 60));
+
+    // Expiry releases total and retained capacity and preserves no orphan.
+    assert!(store.expire("s26-cap", new_gen));
+    assert!(store.get("s26-cap").is_none());
+    assert!(store.create_with_id("new", 1, None, false, 60));
+    assert_eq!(
+        store.get("new").unwrap().state,
+        SessionState::Live { owner: 0 }
+    );
+}
+
+#[test]
+fn wt38_concurrent_creation_respects_total_session_boundary() {
+    let store = SessionStore::new_with_claim_lapse_and_limits(
+        vec![],
+        10_000,
+        SessionLimits {
+            max_sessions: 4,
+            max_resumable_sessions: 4,
+        },
+    );
+    assert!(store.create_with_id("seed", 1, None, true, 60));
+
+    const CREATORS: usize = 16;
+    let barrier = Arc::new(Barrier::new(CREATORS));
+    let mut joins = Vec::new();
+    for creator in 0..CREATORS {
+        let store = store.clone();
+        let barrier = barrier.clone();
+        joins.push(std::thread::spawn(move || {
+            barrier.wait();
+            store.create(1, Some(creator.to_string()), creator as u64 + 1)
+        }));
+    }
+
+    let mut successes = Vec::new();
+    let mut rejections = Vec::new();
+    for join in joins {
+        match join.join().expect("creator thread") {
+            Ok(id) => successes.push(id),
+            Err(SessionIdError::CapacityExhausted) => rejections.push(()),
+            Err(error) => panic!("unexpected error {error:?}"),
+        }
+    }
+
+    assert_eq!(successes.len(), 3, "one slot remains after the seed");
+    assert_eq!(rejections.len(), CREATORS - 3);
+    assert!(store.get("seed").is_some());
+    for id in &successes {
+        assert!(matches!(
+            store.get(id).map(|entry| entry.state),
+            Some(SessionState::Live { .. })
+        ));
     }
 }
 
