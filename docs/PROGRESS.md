@@ -351,3 +351,18 @@ no dependency change, no oracle run, no commit.
   pass. Integration/unit evidence only; no independent review claimed; open
   decisions: 503 vs 1008 and full-retained detach drop policy.
 
+- DEF-06F/QA-3 reconciliation (2026-12-19): fixed wrong-owner connection ID in
+  the retained-capacity unit test (create_with_id owner is 0); added explicit
+  `DetachOutcome` (`NotOwner`, `LiveRemoved`, `Resumable`,
+  `DiscardedAtCapacity`) with `detach_with_outcome`; WS logs a warning when a
+  disconnecting live session is discarded at retained capacity and never
+  treats it as retained; added WS close 1008 integration test. QA-3: failed
+  encoded-track or identifier replacement returns 501 before voice/volume/
+  filter/player mutation (`patch_player`); no runtime source evidence requires
+  partial mutation, so atomic failure is documented as a deviation. Tests:
+  WT-30b extended (filters), WT-30c added, `session_player` 501 ordering test
+  updated. Verification: fmt, clippy -D warnings, build, `cargo test --workspace
+  --all-targets` PASS — 116 tests (config 2, server unit 16, api_parity 10,
+  rest_compat 18, session_player 29, websocket_slice3 31, websocket_store 10).
+  No independent review claimed; Hermes review of the final SHA still required.
+

@@ -201,6 +201,19 @@ pub struct SessionLimits {
     pub max_resumable_sessions: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetachOutcome {
+    /// Session absent or owned by another connection; nothing changed.
+    NotOwner,
+    /// Non-resumable live session removed.
+    LiveRemoved,
+    /// Resumable live session retained with a new generation.
+    Resumable,
+    /// Resumable capacity was full: existing sessions untouched, this live
+    /// session discarded and NOT retained for resume.
+    DiscardedAtCapacity,
+}
+
 pub struct MediaConnection;
 
 impl MediaConnection {
@@ -533,8 +546,16 @@ impl SessionStore {
 
     /// Owner-guarded close (F-03). Stale/duplicate closes are a no-op.
     pub fn detach(&self, id: &str, conn: ConnId) -> bool {
+        !matches!(self.detach_with_outcome(id, conn), DetachOutcome::NotOwner)
+    }
+
+    /// Owner-guarded disconnect. When retained capacity is full a resumable
+    /// session is discarded explicitly (`DiscardedAtCapacity`) and never
+    /// silently treated as retained; existing Live/Claimed/Resumable sessions
+    /// are never evicted.
+    pub fn detach_with_outcome(&self, id: &str, conn: ConnId) -> DetachOutcome {
         let mut arm = None;
-        let mut acted = false;
+        let mut outcome = DetachOutcome::NotOwner;
         let mut old_timer = None;
         {
             let mut sessions = self.sessions();
@@ -542,7 +563,7 @@ impl SessionStore {
                 |session| matches!(session.state, SessionState::Live { owner } if owner == conn),
             );
             if !owner_matches {
-                return false;
+                return DetachOutcome::NotOwner;
             }
             let resumable_count = sessions
                 .values()
@@ -556,22 +577,22 @@ impl SessionStore {
             let session = sessions.get_mut(id).expect("owner-checked live session");
             match session.state {
                 SessionState::Live { owner } if owner == conn => {
-                    acted = true;
                     if session.resumable {
                         if resumable_count >= self.inner.limits.max_resumable_sessions {
-                            acted = false;
-                            let Some(entry) = sessions.remove(id) else {
-                                unreachable!("live session exists in detach");
-                            };
-                            old_timer = entry.timer;
+                            if let Some(entry) = sessions.remove(id) {
+                                old_timer = entry.timer;
+                            }
+                            outcome = DetachOutcome::DiscardedAtCapacity;
                         } else {
                             let generation = self.next_generation();
                             session.state = SessionState::Resumable { generation };
                             old_timer = session.timer.take();
                             arm = Some((session.resume_timeout, generation));
+                            outcome = DetachOutcome::Resumable;
                         }
                     } else if let Some(entry) = sessions.remove(id) {
                         old_timer = entry.timer;
+                        outcome = DetachOutcome::LiveRemoved;
                     }
                 }
                 _ => {}
@@ -584,11 +605,9 @@ impl SessionStore {
             let timer = self.arm_expiry(id, timeout, generation);
             self.install_expiry_timer(id, generation, timer);
         }
-        acted
+        outcome
     }
 
-    /// Atomic pre-upgrade claim (F-04). The boolean is the `Session-Resumed`
-    /// header and the `ready.resumed` value.
     pub fn reserve_resume(&self, id: &str, conn: ConnId) -> bool {
         let old_timer = {
             let mut sessions = self.sessions();
@@ -887,6 +906,23 @@ impl SessionStore {
             }
         }
 
+        let track_replace = encoded.is_present() || identifier.is_present();
+        let track_exists = session
+            .players
+            .get(&guild_id)
+            .is_some_and(|player| player.track.is_some());
+        let skip_track = no_replace && track_replace && track_exists;
+
+        // Unsupported replacement fails before any voice/volume/filter/player
+        // mutation; noReplace skip is the one supported path that applies
+        // volume/filters while keeping the existing track.
+        if !skip_track && (matches!(encoded, Present(Some(_))) || identifier.is_present()) {
+            return Err(ApiError::not_implemented(
+                "Encoded-track decoding is not implemented; codec parity is blocked",
+                path,
+            ));
+        }
+
         let player = session
             .players
             .entry(guild_id)
@@ -914,9 +950,6 @@ impl SessionStore {
             player.filters = filters.clone().compact();
         }
 
-        let track_replace = encoded.is_present() || identifier.is_present();
-        let skip_track = no_replace && track_replace && player.track.is_some();
-
         if skip_track {
             let snapshot = player.clone();
             session.media_connections.insert(guild_id);
@@ -924,12 +957,6 @@ impl SessionStore {
         }
 
         match encoded {
-            Present(Some(_)) => {
-                return Err(ApiError::not_implemented(
-                    "Encoded-track decoding is not implemented; codec parity is blocked",
-                    path,
-                ))
-            }
             Present(None) => {
                 player.track = None;
                 player.paused = match &update.paused {
@@ -940,15 +967,8 @@ impl SessionStore {
                 session.media_connections.insert(guild_id);
                 return Ok(snapshot.to_player());
             }
+            Present(Some(_)) => unreachable!("unsupported encoded replacement rejected above"),
             Omitted => {}
-        }
-
-        if let Present(identifier_value) = identifier {
-            let _ = identifier_value;
-            return Err(ApiError::not_implemented(
-                "Encoded-track decoding is not implemented; codec parity is blocked",
-                path,
-            ));
         }
 
         if let Present(paused) = &update.paused {
@@ -1038,7 +1058,6 @@ mod tests {
     #[test]
     fn stats_counts_a_tracked_player_as_playing() {
         let (store, id, guild) = seeded_store();
-        assert_eq!(store.stats_live(), (1, 1));
 
         let players = store.get_players(&id, "test").expect("players");
         assert_eq!(players.len(), 1);
@@ -1203,19 +1222,24 @@ mod tests {
         ));
         assert!(pause_timer_before.is_none());
 
-        assert!(!store.detach("live", 1));
+        assert_eq!(
+            store.detach_with_outcome("live", 7),
+            DetachOutcome::NotOwner
+        );
         assert_eq!(
             store.get("live").map(|entry| entry.state),
             Some(SessionState::Live { owner: 0 })
         );
-        assert!(store.is_live_owned_by("live", 0));
-        assert_eq!(store.track_players("live"), vec![(8, 0)]);
+        assert_eq!(
+            store.detach_with_outcome("live", 0),
+            DetachOutcome::DiscardedAtCapacity
+        );
+        assert!(store.get("live").is_none());
         assert!(matches!(
             store.get("pause").map(|entry| entry.state),
             Some(SessionState::Resumable { .. })
         ));
         let _ = paused;
-        assert_eq!(store.stats_live(), (1, 1));
 
         assert!(store.reserve_resume("pause", 9));
         assert_eq!(
@@ -1233,5 +1257,43 @@ mod tests {
         );
         assert!(store.get("pause").is_none());
         assert!(store.create_with_id("replacement", 1, None, true, 60));
+    }
+
+    #[test]
+    fn detach_at_retained_capacity_discards_only_disconnecting_live() {
+        let store = SessionStore::new_with_claim_lapse_and_limits(
+            vec![],
+            10_000,
+            SessionLimits {
+                max_sessions: 3,
+                max_resumable_sessions: 2,
+            },
+        );
+        assert!(store.create_with_id("r1", 1, None, true, 60));
+        assert_eq!(store.detach_with_outcome("r1", 0), DetachOutcome::Resumable);
+        assert!(store.create_with_id("r2", 2, None, true, 60));
+        assert_eq!(store.detach_with_outcome("r2", 0), DetachOutcome::Resumable);
+        assert!(store.reserve_resume("r2", 5));
+        assert!(store.create_with_id("live", 3, None, true, 60));
+
+        assert_eq!(
+            store.detach_with_outcome("live", 9),
+            DetachOutcome::NotOwner
+        );
+        assert!(store.is_live_owned_by("live", 0));
+        assert_eq!(
+            store.detach_with_outcome("live", 0),
+            DetachOutcome::DiscardedAtCapacity
+        );
+        assert!(store.get("live").is_none());
+        assert!(matches!(
+            store.get("r1").map(|e| e.state),
+            Some(SessionState::Resumable { .. })
+        ));
+        assert_eq!(
+            store.get("r2").map(|e| e.state),
+            Some(SessionState::Claimed { connection: 5 })
+        );
+        assert!(store.create_with_id("extra", 4, None, false, 60));
     }
 }

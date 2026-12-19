@@ -24,7 +24,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{
     handlers::stats_payload,
-    session_store::{ConnId, SessionIdError},
+    session_store::{ConnId, DetachOutcome, SessionIdError},
     state::{AppState, ConnectionSlot},
 };
 
@@ -493,7 +493,11 @@ async fn run_connection(
     if close_code != 0 {
         send_close(&mut socket, slow, close_code).await;
     }
-    state.sessions.detach(&session_id, conn);
+    if state.sessions.detach_with_outcome(&session_id, conn) == DetachOutcome::DiscardedAtCapacity {
+        tracing::warn!(
+            "resumable session capacity reached; disconnecting live session discarded (not retained)"
+        );
+    }
 }
 
 #[cfg(test)]

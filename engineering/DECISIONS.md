@@ -23,3 +23,9 @@ team-level coordination decisions for the three-agent mission.
   close 1008, and dropping the disconnecting live session when retained
   capacity is full. Idle timeout/replay queue remain configured-but-inactive.
   DEF-06F is INTEGRATED pending independent review of the final SHA.
+- D-034 (2026-12-19): DEF-06F detach policy explicit — `DetachOutcome` enum,
+  discard-at-capacity logged with `tracing::warn`, existing sessions never
+  evicted; WS close 1008 tested. QA-3 atomic failure: unsupported track
+  replacement rejected before any mutation (documented deviation; no runtime
+  evidence for partial mutation).
+

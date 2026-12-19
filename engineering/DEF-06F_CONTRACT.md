@@ -19,9 +19,11 @@ review of the resulting SHA is still required.
 - New-session WS upgrade over total capacity closes with `1008` (HTTP 101
   already sent; pre-upgrade 503 parity is an open question).
 - On a live disconnect that would pause: if retained capacity is full, the
-  disconnecting live session is dropped instead of creating an over-limit
-  resumable session; other sessions untouched. (Policy open for human
-  confirmation.)
+  disconnecting live session is explicitly discarded via
+  `DetachOutcome::DiscardedAtCapacity` and a `tracing::warn` diagnostic; it is
+  never reported as retained/resumable, and existing Live/Claimed/Resumable
+  sessions are never evicted. `detach` remains a bool wrapper (true for any
+  owner-matched outcome).
 - Capacity releases on removal, expiry, shutdown, and claim lapse/drop paths
   that transition Claimed->Resumable (count unchanged) or remove entries.
 - Config validation: both bounded; resumable <= total.
@@ -37,4 +39,6 @@ review of the resulting SHA is still required.
   release, retained-capacity detach preserves live session.
 - Integration: concurrent creation boundary; capacity exhaustion without
   eviction; rollback/lapse generation retention.
-- WS close code 1008 on total capacity is not yet exercised end-to-end.
+- Integration: WT-38 now exercises WS close 1008 on total capacity without
+  evicting the live session, and deterministic unit tests cover
+  `DiscardedAtCapacity` with a wrong-owner no-op check.

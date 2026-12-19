@@ -13,7 +13,7 @@ Updated 2026-12-19 (DEF-06F integration).
 - Branch `feature/lavalink-rust-migration`, baseline `4a65137284d8586bdad37c22b8ba4f26259cff55`.
 - `cargo fmt --all -- --check`: PASS
 - `cargo clippy --workspace --all-targets -- -D warnings`: PASS
-- `cargo test --workspace`: PASS — 113 tests (config 2, server unit 15,
+- `cargo test --workspace`: PASS — 116 tests (config 2, server unit 16,
   `api_parity` 10, `rest_compat` 18, `session_player` 29, `websocket_slice3`
   29, `websocket_store` 10)
 - `cargo build --workspace`: PASS

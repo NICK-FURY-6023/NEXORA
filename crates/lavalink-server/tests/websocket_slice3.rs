@@ -1144,10 +1144,95 @@ async fn wt30b_noreplace_nested_track_position_suppresses_position_event() {
     assert_eq!(player["track"]["info"]["identifier"], "id");
     assert_eq!(player["state"]["position"], 0);
     assert_eq!(player["volume"], 150);
+    assert_eq!(player["filters"]["volume"], 0.5);
     let update = next_json(&mut ws).await;
     assert_eq!(update["op"], "playerUpdate");
     assert_eq!(update["guildId"], "9");
     assert_eq!(update["state"]["position"], 0);
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt30c_failed_track_replace_leaves_player_unchanged() {
+    let ctx = start_with(|config| config.player_update_interval_secs = 60).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let _ = next_json(&mut ws).await; // stats
+    assert!(ctx.state.sessions.seed_player_track(&id, 9, track(100)));
+    let path = format!("/v4/sessions/{id}/players/9");
+
+    let (status, _) = ctx
+        .rest("PATCH", &path, r#"{"volume":75,"filters":{"volume":0.25}}"#)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let _ = next_json(&mut ws).await; // baseline filters playerUpdate
+    let (status, before) = ctx.rest("GET", &path, "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(before["track"]["info"]["identifier"], "id");
+    assert_eq!(before["state"]["position"], 100);
+    assert_eq!(before["volume"], 75);
+
+    // Failed encoded replacement must not apply volume/filters/position.
+    let (status, _) = ctx
+        .rest(
+            "PATCH",
+            &path,
+            r#"{"encodedTrack":"bad","volume":150,"filters":{"volume":0.5},"position":5000}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    let (status, after) = ctx.rest("GET", &path, "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(after["track"], before["track"]);
+    assert_eq!(after["state"]["position"], before["state"]["position"]);
+    assert_eq!(after["volume"], before["volume"]);
+    assert_eq!(after["filters"], before["filters"]);
+    assert!(
+        next_message(&mut ws, Duration::from_millis(250))
+            .await
+            .is_none(),
+        "failed replacement must not emit playerUpdate"
+    );
+
+    // Failed identifier replacement likewise mutates nothing.
+    let (status, _) = ctx
+        .rest(
+            "PATCH",
+            &path,
+            r#"{"identifier":"other","volume":200,"filters":{"volume":0.9},"position":7000}"#,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    let (status, after) = ctx.rest("GET", &path, "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(after["track"], before["track"]);
+    assert_eq!(after["state"]["position"], before["state"]["position"]);
+    assert_eq!(after["volume"], before["volume"]);
+    assert_eq!(after["filters"], before["filters"]);
+    assert!(
+        next_message(&mut ws, Duration::from_millis(250))
+            .await
+            .is_none(),
+        "failed identifier replacement must not emit playerUpdate"
+    );
+    let _ = ws.close(None).await;
+    ctx.stop().await;
+}
+
+#[tokio::test]
+async fn wt38_new_session_over_total_capacity_closes_1008_without_eviction() {
+    let ctx = start_with(|config| config.ws.max_sessions = 1).await;
+    let (mut ws, _, ready_f) = open_ready(&ctx, &auth_headers()).await;
+    let id = ready_f["sessionId"].as_str().expect("id").to_owned();
+    let _ = next_json(&mut ws).await; // stats
+    let (mut ws2, headers) = connect_ok(ctx.addr, &auth_headers()).await;
+    assert_eq!(header(&headers, "session-resumed"), Some("false"));
+    assert_eq!(
+        expect_close_code(&mut ws2, Duration::from_secs(2)).await,
+        1008
+    );
+    assert!(ctx.state.sessions.get(&id).is_some());
     let _ = ws.close(None).await;
     ctx.stop().await;
 }

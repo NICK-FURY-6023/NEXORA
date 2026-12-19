@@ -163,3 +163,9 @@ Planned store/WS lifecycle tests (all DEFERRED until approval; details in
   api_parity 10, rest_compat 18, session_player 29, websocket_slice3 29,
   websocket_store 10). Codex artifact reviewed; public test seams reverted to
   private; concurrent test uses public APIs. WS close 1008 not driven E2E.
+
+- DEF-06F/QA-3 reconciliation (2026-12-19): WT-30c failed replacements leave
+  track/position/volume/filters unchanged and emit no event; WT-30b checks
+  filters; WT-38 WS close 1008 without eviction; DetachOutcome policy unit
+  test. Total 116 tests, all passing.
+

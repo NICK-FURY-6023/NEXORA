@@ -505,12 +505,12 @@ async fn player_track_stop_and_501_volume_order() {
     let reply = ctx.get_player(&session, "777").await;
     assert_eq!(reply.0, StatusCode::OK);
     assert_eq!(
-        reply.2["volume"], 40,
-        "volume is applied before the 501, matching the reference order"
+        reply.2["volume"], 300,
+        "failed track replacement must not partially mutate volume"
     );
-    assert_eq!(
+    assert_ne!(
         reply.2["filters"]["volume"], 0.5,
-        "filters are applied before the 501"
+        "failed track replacement must not partially mutate filters"
     );
 }
 

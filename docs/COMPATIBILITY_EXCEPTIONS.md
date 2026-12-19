@@ -501,3 +501,13 @@ noted.
   accumulation across repeated resume cycles. WT-37 added.
 - DEF-06F integrated (D-033): configurable total/resumable session limits, store-mutex admission, no eviction, Claimed counted, fail-closed CapacityExhausted (WS close 1008); pre-upgrade 503 and detach-drop policy remain open decisions.
 - DEF-07A fixed (D-032): CSPRNG session IDs, fail-closed create. QA-3 fixed: nested replacement track under `noReplace=true` emits no position update (WT-30b).
+
+- QA-3/deviation (2026-12-19): failed encodedTrack/identifier replacement
+  returns 501 atomically before applying voice/volume/filters/position. No
+  runtime evidence shows the reference requires partial mutation; earlier
+  partial-mutation behavior removed.
+- DEF-06F/deviation (2026-12-19): at full retained capacity a disconnecting
+  resumable session is discarded (DetachOutcome::DiscardedAtCapacity + warn
+  log), never retained or reported as resumable; existing sessions never
+  evicted.
+

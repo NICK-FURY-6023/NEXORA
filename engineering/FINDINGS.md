@@ -16,11 +16,11 @@ unless noted. Evidence classes are kept separate: SOURCE, TEST, ORACLE.
 | DEF-06A | Unbounded auth failure map | FIXED (f9aade1) | prune + 1024-IP cap, fail-closed; WT-35 |
 | DEF-06B | Config validation for zero/extreme values | FIXED (f9aade1) | `WsConfig::parse` bounds; config unit tests |
 | DEF-06C | Writer byte-budget race | FIXED (f9aade1) | CAS loop in `enqueue`; concurrent WT-36 |
-| DEF-06F | Total/resumable session limits | INTEGRATED (pending independent review) | configurable `max_sessions`/`max_resumable_sessions`; store-mutex admission; Claimed counts; no eviction; capacity release; WT-38 tests; contract `engineering/DEF-06F_CONTRACT.md` |
+| DEF-06F | Total/resumable session limits | INTEGRATED (pending Hermes review) | configurable limits; atomic admission; Claimed counts; no eviction; explicit `DetachOutcome::DiscardedAtCapacity` + warn log; release paths; WT-38 incl. WS 1008; contract `engineering/DEF-06F_CONTRACT.md` |
 | DEF-06G | Idle timeout | CONFIGURED-BUT-INACTIVE (approved) | documented in contract; no active enforcement |
 | DEF-06D/E/H/I/J | Remaining hardening items | NEEDS DEFINITION | not specified in current revalidation scope |
 | DEF-07A | Predictable LCG session IDs | FIXED (approved) | `getrandom = "=0.3.4"` runtime dep; 16 chars `[a-z0-9]`, rejection sampling (<252), 256 bounded retries, fail-closed `SessionIdError`; WS closes 1011; unit tests |
-| QA-3 | noReplace position-update event for nested replacement track | FIXED | `handlers.rs` nested `track` with encoded/identifier counts as selector; WT-30b |
+| QA-3 | noReplace nested-track position event + failed replacement partial mutation | FIXED | nested selector suppresses position event; unsupported encoded/identifier replacement returns 501 before voice/volume/filter/player mutation; WT-30b/WT-30c, `player_track_stop_and_501_volume_order` updated. No runtime source evidence for partial mutation, so atomic failure chosen and documented as deviation. |
 | DEF-08 | Earlier noReplace/ordering defect | FIXED (prior reconciliation) | `patch_player` + tests; real-track noReplace remains blocked (no codec) |
 
 ## Notes
