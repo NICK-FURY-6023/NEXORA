@@ -44,3 +44,12 @@ Added `.github/workflows/ci.yml`:
   authorization.
 - After an authorized push, verify GitHub Actions result for the pushed SHA before
   claiming remote CI passed.
+
+## Post-push CI verification (2026-12-26)
+
+- Pushed `feature/lavalink-rust-migration` with explicit user authorization.
+- Run 51935878116 (`d48a7f0`): FAILURE — broken `dtolnay/rust-toolchain` `toolchain-file` input.
+- Run 51936119075 (`c2c858a`): FAILURE — `cargo-fmt` and clippy components not installed for pinned 1.100.0.
+- Workflow fixed locally: `rustup show` + `rustup component add rustfmt clippy --toolchain 1.100.0`.
+- Run 51936376023 (`90a220dbfb78e1add5c84c0567a853c44da20f5c`): SUCCESS.
+- Remote CI status for the feature branch: PASSING (fmt, clippy -D warnings, build, test).

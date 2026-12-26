@@ -312,3 +312,16 @@ printed.
   of `ff7328e`, 0 remote-only), not `SYNCED`.
 - Remediation code commit (includes tests, CI workflow, and reports):
   `bd4377d615f9ebfc2046c887e604fc58bb8db4a4`.
+
+## 10. Push executed and verified (2026-12-26, explicit user authorization)
+
+- Authorization: user instructed "push the code on github & sync everything".
+- Pre-push re-check: remote unchanged at `ff7328ef8d0fe951cdae372ed7ff161b44d92167`, local ahead 8, worktree clean.
+- Pushed normally (fast-forward, no force):
+  - `ff7328e..d48a7f0` (initial push of 8 commits)
+  - `d48a7f0..c2c858a` (CI toolchain-action fix; first GitHub run failed because `dtolnay/rust-toolchain` rejected unused `toolchain-file` input)
+  - `c2c858a..90a220d` (CI; second run failed because rustfmt/clippy components were not installed for pinned 1.100.0)
+- CI run `51936376023` for `90a220dbfb78e1add5c84c0567a853c44da20f5c`: success (fmt/clippy/build/test on ubuntu-latest with rust-toolchain.toml 1.100.0).
+- Remote branch after push: `90a220dbfb78e1add5c84c0567a853c44da20f5c`.
+- Target branch only; `origin/master` untouched at `378a4feee2cb88e983057122f1afb8bcc5bb325a`.
+- Classification after documentation recording: `SYNCED` once local HEAD equals remote branch HEAD and worktree is clean.
